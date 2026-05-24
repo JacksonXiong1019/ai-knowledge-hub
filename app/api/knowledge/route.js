@@ -1,0 +1,29 @@
+import { NextResponse } from "next/server";
+import { createKnowledge, listKnowledge } from "../../../lib/knowledge-service";
+
+export const runtime = "nodejs";
+
+export async function GET(request) {
+  const { searchParams } = new URL(request.url);
+  const items = await listKnowledge({
+    query: searchParams.get("query") || "",
+    status: searchParams.get("status") || "",
+    category: searchParams.get("category") || "",
+    tag: searchParams.get("tag") || ""
+  });
+
+  return NextResponse.json({ ok: true, items });
+}
+
+export async function POST(request) {
+  try {
+    const payload = await request.json();
+    const item = await createKnowledge(payload);
+    return NextResponse.json({ ok: true, item }, { status: 201 });
+  } catch (error) {
+    return NextResponse.json(
+      { ok: false, error: error.message || "创建失败" },
+      { status: 400 }
+    );
+  }
+}
