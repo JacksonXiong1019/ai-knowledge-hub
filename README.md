@@ -227,14 +227,14 @@ ai-knowledge-hub/
 │   ├── knowledge/                 # 知识管理
 │   ├── api/                       # Route Handlers
 │   ├── globals.css                # 全局样式
-│   ├── layout.js                  # 根布局
-│   ├── not-found.js               # 404 页面
-│   └── page.js                    # 首页，重定向到 /dashboard
+│   ├── layout.tsx                 # 根布局
+│   ├── not-found.tsx              # 404 页面
+│   └── page.tsx                   # 首页，重定向到 /dashboard
 ├── components/
-│   └── knowledge-hub.js           # 核心控制台组件
+│   └── knowledge-hub.tsx          # 核心控制台组件
 ├── lib/
-│   ├── knowledge-service.js       # 知识、检索、问答、审核、Agent 核心逻辑
-│   ├── knowledge-hub-bootstrap.js # 页面启动时的服务端预取
+│   ├── knowledge-service.ts       # 知识、检索、问答、审核、Agent 核心逻辑
+│   ├── knowledge-hub-bootstrap.ts # 页面启动时的服务端预取
 │   └── knowledge-service.test.mjs # 核心测试
 ├── data/
 │   ├── knowledge.db               # 运行时 SQLite 数据库
@@ -242,6 +242,8 @@ ai-knowledge-hub/
 ├── docs/
 │   └── architecture.md            # 架构说明
 ├── legacy-static/                 # 迁移前静态实现，保留作参考
+├── next-env.d.ts                  # Next.js TypeScript 类型入口
+├── tsconfig.json                  # TypeScript 编译配置
 └── package.json
 ```
 

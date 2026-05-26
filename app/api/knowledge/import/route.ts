@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 import {
   createKnowledge,
   importKnowledgePreview
@@ -6,7 +7,7 @@ import {
 
 export const runtime = "nodejs";
 
-export async function POST(request) {
+export async function POST(request: NextRequest) {
   try {
     const payload = await request.json();
     if (!payload.file_name || !payload.encoded_content) {

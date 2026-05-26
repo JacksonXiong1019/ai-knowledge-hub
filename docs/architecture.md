@@ -24,8 +24,8 @@ Next.js App Router
 
 页面采用多路由工作台布局，主入口为：
 
-- [page.js](/Users/xiongyi/ByteDance/ai-knowledge-hub/app/page.js)
-- [knowledge-hub.js](/Users/xiongyi/ByteDance/ai-knowledge-hub/components/knowledge-hub.js)
+- [page.tsx](/Users/xiongyi/ByteDance/ai-knowledge-hub/app/page.tsx)
+- [knowledge-hub.tsx](/Users/xiongyi/ByteDance/ai-knowledge-hub/components/knowledge-hub.tsx)
 
 包含四个视图：
 
@@ -57,7 +57,7 @@ Next.js App Router
 
 核心逻辑集中在：
 
-- [knowledge-service.js](/Users/xiongyi/ByteDance/ai-knowledge-hub/lib/knowledge-service.js)
+- [knowledge-service.ts](/Users/xiongyi/ByteDance/ai-knowledge-hub/lib/knowledge-service.ts)
 
 负责：
 

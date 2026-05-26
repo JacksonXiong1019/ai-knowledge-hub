@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 import { createKnowledge, listKnowledge } from "../../../lib/knowledge-service";
 
 export const runtime = "nodejs";
 
-export async function GET(request) {
+export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const items = await listKnowledge({
     query: searchParams.get("query") || "",
@@ -15,7 +16,7 @@ export async function GET(request) {
   return NextResponse.json({ ok: true, items });
 }
 
-export async function POST(request) {
+export async function POST(request: NextRequest) {
   try {
     const payload = await request.json();
     const item = await createKnowledge(payload);

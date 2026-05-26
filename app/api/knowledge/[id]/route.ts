@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 import {
   deleteKnowledgeItem,
   getKnowledgeItem,
@@ -7,7 +8,11 @@ import {
 
 export const runtime = "nodejs";
 
-export async function GET(_request, context) {
+type IdRouteContext = {
+  params: Promise<{ id: string }>;
+};
+
+export async function GET(_request: NextRequest, context: IdRouteContext) {
   const { id } = await context.params;
   const item = await getKnowledgeItem(id);
   if (!item) {
@@ -19,7 +24,7 @@ export async function GET(_request, context) {
   return NextResponse.json({ ok: true, item });
 }
 
-export async function PUT(request, context) {
+export async function PUT(request: NextRequest, context: IdRouteContext) {
   try {
     const { id } = await context.params;
     const payload = await request.json();
@@ -34,7 +39,7 @@ export async function PUT(request, context) {
   }
 }
 
-export async function DELETE(_request, context) {
+export async function DELETE(_request: NextRequest, context: IdRouteContext) {
   const { id } = await context.params;
   await deleteKnowledgeItem(id);
   return NextResponse.json({ ok: true });

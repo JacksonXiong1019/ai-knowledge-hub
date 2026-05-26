@@ -614,6 +614,12 @@ p {
   }
 }
 
+@keyframes skeleton-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
 .section-heading {
   display: flex;
   align-items: center;
@@ -644,6 +650,56 @@ p {
   background: var(--panel);
   backdrop-filter: blur(16px);
   box-shadow: var(--shadow);
+}
+
+.section-skeleton {
+  display: grid;
+  gap: 18px;
+}
+
+.section-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.section-skeleton-bar,
+.section-skeleton-block {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  background: rgba(226, 236, 250, 0.88);
+}
+
+.section-skeleton-bar::after,
+.section-skeleton-block::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.72),
+    transparent
+  );
+  animation: skeleton-shimmer 1.25s ease-in-out infinite;
+}
+
+.section-skeleton-bar {
+  height: 18px;
+}
+
+.section-skeleton-bar.wide {
+  width: min(360px, 100%);
+}
+
+.section-skeleton-bar.medium {
+  width: min(520px, 100%);
+}
+
+.section-skeleton-block {
+  min-height: 180px;
 }
 
 .card-head {
@@ -763,6 +819,34 @@ p {
 .chat-card {
   display: grid;
   gap: 14px;
+}
+
+.virtual-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.virtual-content {
+  min-width: 100%;
+}
+
+.virtual-row {
+  will-change: transform;
+}
+
+.virtual-item-slot {
+  padding-bottom: 14px;
+}
+
+.virtual-item-slot.compact {
+  padding-bottom: 12px;
+}
+
+.knowledge-list-scroll {
+  max-height: min(72vh, 980px);
+  padding-right: 4px;
 }
 
 .bar-row {
@@ -890,6 +974,17 @@ textarea {
   border: 1px solid rgba(18, 32, 56, 0.08);
   border-radius: 18px;
   background: var(--panel-strong);
+}
+
+.stat-card,
+.knowledge-card,
+.recent-item,
+.chat-message,
+.queue-item,
+.version-item,
+.evidence-item {
+  content-visibility: auto;
+  contain-intrinsic-size: 220px;
 }
 
 .knowledge-card {
@@ -1263,12 +1358,20 @@ textarea {
     padding: 24px;
   }
 
+  .section-skeleton-grid {
+    grid-template-columns: 1fr;
+  }
+
   .main {
     padding: 20px;
   }
 
   .trend-grid {
     min-height: 160px;
+  }
+
+  .knowledge-list-scroll {
+    max-height: 62vh;
   }
 
   .queue-item,
@@ -1333,5 +1436,9 @@ textarea {
   .chat-message.user,
   .chat-message.assistant {
     margin: 0;
+  }
+
+  .knowledge-list-scroll {
+    max-height: none;
   }
 }

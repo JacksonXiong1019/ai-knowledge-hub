@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 import { trackKnowledgeUsage } from "../../../../../lib/knowledge-service";
 
 export const runtime = "nodejs";
 
-export async function POST(request, context) {
+type IdRouteContext = {
+  params: Promise<{ id: string }>;
+};
+
+export async function POST(request: NextRequest, context: IdRouteContext) {
   try {
     const { id } = await context.params;
     const payload = await request.json();

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 import {
   generateExpertAgent,
   listAgentInsights,
@@ -8,7 +9,7 @@ import {
 
 export const runtime = "nodejs";
 
-export async function GET(request) {
+export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const agentId = searchParams.get("agent_id") || "";
@@ -27,7 +28,7 @@ export async function GET(request) {
   }
 }
 
-export async function POST(request) {
+export async function POST(request: NextRequest) {
   try {
     const payload = await request.json().catch(() => ({}));
     const agent = await generateExpertAgent(payload || {});

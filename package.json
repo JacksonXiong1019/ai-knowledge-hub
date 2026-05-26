@@ -7,15 +7,20 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test lib/knowledge-service.test.mjs",
-    "lint": "eslint . --ext .js,.mjs",
+    "test": "node --import tsx --test lib/knowledge-service.test.mjs",
+    "lint": "eslint . --ext .js,.mjs,.ts,.tsx",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "devDependencies": {
+    "@types/node": "^25.9.1",
+    "@types/react": "^19.2.15",
+    "@types/react-dom": "^19.2.3",
     "eslint": "^9.39.4",
     "eslint-config-next": "^16.2.6",
-    "prettier": "^3.8.3"
+    "prettier": "^3.8.3",
+    "tsx": "^4.22.3",
+    "typescript": "^6.0.3"
   },
   "dependencies": {
     "@tesseract.js-data/chi_sim": "^1.0.0",

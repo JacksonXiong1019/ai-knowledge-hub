@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 import { listKnowledgeVersions } from "../../../../../lib/knowledge-service";
 
 export const runtime = "nodejs";
 
-export async function GET(_request, context) {
+type IdRouteContext = {
+  params: Promise<{ id: string }>;
+};
+
+export async function GET(_request: NextRequest, context: IdRouteContext) {
   try {
     const { id } = await context.params;
     const items = await listKnowledgeVersions(id);

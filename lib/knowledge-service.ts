@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { Buffer } from "node:buffer";
 import { execFile as execFileCallback } from "node:child_process";
 import { access, copyFile, mkdir, readFile, stat } from "node:fs/promises";
