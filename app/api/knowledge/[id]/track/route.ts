@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import {
+  idParamSchema,
+  usageTrackingSchema
+} from "../../../../../lib/api-schemas";
 import { trackKnowledgeUsage } from "../../../../../lib/knowledge-service";
 
 export const runtime = "nodejs";
@@ -10,8 +14,8 @@ type IdRouteContext = {
 
 export async function POST(request: NextRequest, context: IdRouteContext) {
   try {
-    const { id } = await context.params;
-    const payload = await request.json();
+    const { id } = idParamSchema.parse(await context.params);
+    const payload = usageTrackingSchema.parse(await request.json());
     const item = await trackKnowledgeUsage(
       id,
       payload.event_type || "view",
@@ -19,9 +23,7 @@ export async function POST(request: NextRequest, context: IdRouteContext) {
     );
     return NextResponse.json({ ok: true, item });
   } catch (error) {
-    return NextResponse.json(
-      { ok: false, error: error.message || "记录失败" },
-      { status: 400 }
-    );
+    const message = error instanceof Error ? error.message : "记录失败";
+    return NextResponse.json({ ok: false, error: message }, { status: 400 });
   }
 }

@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import EmptyState from "./empty-state";
 import { VirtualList } from "./virtual-list";
 
 export default function AgentSection({
@@ -136,9 +137,12 @@ export default function AgentSection({
               </div>
             </article>
           ) : (
-            <div className="preview-empty">
-              先点击“一键生成 Agent”，系统会基于当前知识库自动生成一个可对话的专家 Agent，并接管后续问答与沉淀流程。
-            </div>
+            <EmptyState
+              eyebrow="Agent Scope"
+              title="等待生成专家 Agent"
+              copy="先点击“一键生成 Agent”，系统会基于当前知识库自动生成一个可对话的专家 Agent，并接管后续问答与沉淀流程。"
+              hint="Create an agent to unlock conversation and insight loops"
+            />
           )}
           <div className="mini-stat-grid compact">
             {agentMetrics.map(([label, value]) => (
@@ -176,7 +180,9 @@ export default function AgentSection({
             renderItem={(message, index) => (
               <div className="virtual-item-slot compact">
                 <div className={`chat-message ${message.role}`}>
-                  <strong>{message.role === "user" ? "User" : "Expert Agent"}</strong>
+                  <strong>
+                    {message.role === "user" ? "User" : "Expert Agent"}
+                  </strong>
                   <p className="chat-content">{message.content}</p>
                   {message.sources?.length ? (
                     <div className="chat-sources">
@@ -279,9 +285,12 @@ export default function AgentSection({
                 <p>系统提示词已根据知识库自动生成，可直接进入问答。</p>
               </div>
             ) : (
-              <div className="preview-empty">
-                当前还没有可用的专家 Agent。点击上方按钮即可根据知识库一键生成。
-              </div>
+              <EmptyState
+                eyebrow="Agent Factory"
+                title="当前还没有可用 Agent"
+                copy="点击上方按钮即可根据知识库一键生成一个专家 Agent，后续就可以直接切换问答角色和知识覆盖范围。"
+                hint="Generate the first expert agent"
+              />
             )}
           </article>
 
@@ -297,7 +306,9 @@ export default function AgentSection({
                 <article className="version-item">
                   <div className="version-top">
                     <div>
-                      <p className="version-title">{latestAgentSession.title}</p>
+                      <p className="version-title">
+                        {latestAgentSession.title}
+                      </p>
                       <p className="recent-meta">
                         更新时间：{formatDate(latestAgentSession.updated_at)}
                       </p>
@@ -307,14 +318,18 @@ export default function AgentSection({
                     </span>
                   </div>
                   <p className="inline-note">
-                    最近会话会自动作为下一轮问答的上下文，帮助 Agent 连续追问而不是每次重头开始。
+                    最近会话会自动作为下一轮问答的上下文，帮助 Agent
+                    连续追问而不是每次重头开始。
                   </p>
                 </article>
               </div>
             ) : (
-              <div className="preview-empty">
-                当前 Agent 还没有会话记录。发起第一轮问答后，系统会自动保留最近会话记忆。
-              </div>
+              <EmptyState
+                eyebrow="Session Memory"
+                title="还没有会话记录"
+                copy="发起第一轮问答后，系统会自动保留最近会话记忆，帮助 Agent 持续理解上下文而不是每次从零开始。"
+                hint="Start the first conversation to build memory"
+              />
             )}
           </article>
 
@@ -425,9 +440,12 @@ export default function AgentSection({
                 ))}
               </div>
             ) : (
-              <div className="preview-empty">
-                完成一次引用型问答后，这里会展示最近回答用到的证据条目。
-              </div>
+              <EmptyState
+                eyebrow="Evidence Board"
+                title="等待第一批引用证据"
+                copy="完成一次带引用的问答后，这里会自动展示最近回答依赖过的知识条目，方便继续追问和回查来源。"
+                hint="Grounded answers will populate this board"
+              />
             )}
           </article>
 
@@ -444,7 +462,9 @@ export default function AgentSection({
   "agent_id": ${activeAgent ? activeAgent.id : 1}
 }`}</pre>
             <p className="sidebar-copy sidebar-copy-dark">
-              这个接口现在支持直接指定专家 Agent，返回答案、引用来源以及会话上下文编号，可直接作为其他 Agent 的知识 Skill。
+              这个接口现在支持直接指定专家
+              Agent，返回答案、引用来源以及会话上下文编号，可直接作为其他 Agent
+              的知识 Skill。
             </p>
           </article>
 
@@ -477,9 +497,12 @@ export default function AgentSection({
                 </div>
               </div>
             ) : (
-              <div className="preview-empty">
-                当前还没有可沉淀的对话知识。完成一次问答后，系统会自动提炼并落成草稿知识。
-              </div>
+              <EmptyState
+                eyebrow="Insight Loop"
+                title="还没有可沉淀的对话知识"
+                copy="完成一次问答后，系统会自动提炼关键信息并沉淀为草稿知识，方便回到治理工作台继续编辑和发布。"
+                hint="Insights from conversations will appear here"
+              />
             )}
             <div className="action-row">
               <button

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { knowledgePayloadSchema } from "../../../lib/api-schemas";
 import { createKnowledge, listKnowledge } from "../../../lib/knowledge-service";
 
 export const runtime = "nodejs";
@@ -18,13 +19,11 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const payload = await request.json();
+    const payload = knowledgePayloadSchema.parse(await request.json());
     const item = await createKnowledge(payload);
     return NextResponse.json({ ok: true, item }, { status: 201 });
   } catch (error) {
-    return NextResponse.json(
-      { ok: false, error: error.message || "创建失败" },
-      { status: 400 }
-    );
+    const message = error instanceof Error ? error.message : "创建失败";
+    return NextResponse.json({ ok: false, error: message }, { status: 400 });
   }
 }

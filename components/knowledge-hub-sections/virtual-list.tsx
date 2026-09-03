@@ -97,7 +97,10 @@ export const VirtualList = forwardRef(function VirtualList(
 ) {
   const scrollRef = useRef(null);
   const sizeMapRef = useRef(new Map());
-  const [scrollState, setScrollState] = useState({ offset: 0, viewportSize: 0 });
+  const [scrollState, setScrollState] = useState({
+    offset: 0,
+    viewportSize: 0
+  });
   const [sizeVersion, setSizeVersion] = useState(0);
 
   const itemCount = items.length;
@@ -109,7 +112,8 @@ export const VirtualList = forwardRef(function VirtualList(
 
     for (let index = 0; index < itemCount; index += 1) {
       const size =
-        sizeMapRef.current.get(index) ?? Number(estimateSize(index, items[index]));
+        sizeMapRef.current.get(index) ??
+        Number(estimateSize(index, items[index]));
       ranges.push({
         index,
         start: totalSize,
@@ -150,7 +154,13 @@ export const VirtualList = forwardRef(function VirtualList(
     const to = clamp(endIndex + overscan, from, itemCount - 1);
 
     return measurements.ranges.slice(from, to + 1);
-  }, [itemCount, measurements.ranges, overscan, scrollState.offset, scrollState.viewportSize]);
+  }, [
+    itemCount,
+    measurements.ranges,
+    overscan,
+    scrollState.offset,
+    scrollState.viewportSize
+  ]);
 
   const syncScrollState = useCallback(() => {
     const node = scrollRef.current;
@@ -208,12 +218,15 @@ export const VirtualList = forwardRef(function VirtualList(
     setSizeVersion((value) => value + 1);
   }, []);
 
-  const scrollToOffset = useCallback((offset) => {
-    const node = scrollRef.current;
-    if (!node) return;
-    node.scrollTop = Math.max(offset, 0);
-    syncScrollState();
-  }, [syncScrollState]);
+  const scrollToOffset = useCallback(
+    (offset) => {
+      const node = scrollRef.current;
+      if (!node) return;
+      node.scrollTop = Math.max(offset, 0);
+      syncScrollState();
+    },
+    [syncScrollState]
+  );
 
   const scrollToIndex = useCallback(
     (index, align = "start") => {

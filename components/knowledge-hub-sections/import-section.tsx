@@ -1,11 +1,23 @@
-// @ts-nocheck
+import type { Dispatch, RefObject, SetStateAction } from "react";
 
-export default function ImportSection({
-  sectionId,
-  isActive,
-  setPanelRef,
-  importSteps,
-  importStage,
+type ImportJobState = {
+  status: string;
+} | null;
+
+type ImportFormContentProps = {
+  fileInputRef: RefObject<HTMLInputElement | null>;
+  selectedFile: File | null;
+  setSelectedFile: Dispatch<SetStateAction<File | null>>;
+  formatFileSize: (bytes?: number | null) => string;
+  parseSelectedFile: () => Promise<unknown>;
+  showToast: (message: string) => void;
+  importText: string;
+  setImportText: Dispatch<SetStateAction<string>>;
+  extractFromPastedText: () => Promise<unknown>;
+  importJob: ImportJobState;
+};
+
+export function ImportFormContent({
   fileInputRef,
   selectedFile,
   setSelectedFile,
@@ -15,301 +27,142 @@ export default function ImportSection({
   importText,
   setImportText,
   extractFromPastedText,
-  preview,
-  savePreview,
-  statusLabel,
-  previewIngestMeta,
-  previewQualityScore,
-  qualityLabel,
-  updatePreview,
-  commitPreview
-}) {
+  importJob
+}: ImportFormContentProps) {
+  const hasSelectedFile = Boolean(selectedFile);
+  const hasImportText = importText.trim().length > 0;
+  const importBusy =
+    importJob &&
+    (importJob.status === "queued" || importJob.status === "running");
+
+  return (
+    <div className="import-source-stack">
+      <section className="import-source-card">
+        <div className="import-source-head">
+          <div className="import-source-copy">
+            <p className="card-label">文件导入</p>
+            <strong>上传后直接解析</strong>
+            <p className="recent-meta">
+              适合 PDF、Word、图片附件，解析后会自动带出标签和分类建议。
+            </p>
+          </div>
+          <span className="mode-chip light">PDF / OCR</span>
+        </div>
+
+        <div className="upload-box import-upload-box">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".docx,.pdf,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp,.heic"
+            onChange={(event) =>
+              setSelectedFile(event.target.files?.[0] || null)
+            }
+          />
+          <p>
+            支持
+            `.docx`、`.pdf`、`.png/.jpg/.jpeg/.webp/.heic`、`.txt`、`.md`、`.csv`、`.json`；
+            PDF 会先走文本提取，图片会走
+            OCR，再自动生成标题、摘要、标签与分类建议。
+          </p>
+        </div>
+
+        <div className="meta-line import-inline-meta">
+          <span className="meta-pill">
+            当前文件：{selectedFile?.name || "待上传"}
+          </span>
+          <span className="meta-pill">
+            文件大小：{formatFileSize(selectedFile?.size)}
+          </span>
+          {importJob ? (
+            <span className="meta-pill">任务状态：{importJob.status}</span>
+          ) : null}
+        </div>
+
+        <div className="action-row">
+          <button
+            type="button"
+            className="primary-btn"
+            disabled={!hasSelectedFile || importBusy}
+            onClick={() =>
+              parseSelectedFile().catch((error) => showToast(error.message))
+            }
+          >
+            {importBusy ? "后台导入中..." : "解析并导入"}
+          </button>
+        </div>
+      </section>
+
+      <div className="import-divider">
+        <span>或</span>
+      </div>
+
+      <section className="import-source-card import-source-card-secondary">
+        <div className="import-source-head">
+          <div className="import-source-copy">
+            <p className="card-label">手动粘贴</p>
+            <strong>把原文直接喂给提炼器</strong>
+            <p className="recent-meta">
+              适合制度、FAQ、会议纪要和复盘内容，省去先整理文件的步骤。
+            </p>
+          </div>
+          <span className="mode-chip light">长文本</span>
+        </div>
+
+        <label className="import-text-label">
+          <span>粘贴文档原文</span>
+          <textarea
+            rows={12}
+            value={importText}
+            onChange={(event) => setImportText(event.target.value)}
+            placeholder="把制度、FAQ、会议纪要、复盘内容粘贴到这里"
+          />
+        </label>
+
+        <div className="action-row">
+          <button
+            type="button"
+            className="ghost-btn"
+            disabled={!hasImportText}
+            onClick={() =>
+              extractFromPastedText().catch((error) => showToast(error.message))
+            }
+          >
+            提炼并导入
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export default function ImportSection({
+  sectionId,
+  isActive,
+  setPanelRef,
+  ...importFormProps
+}: {
+  sectionId: string;
+  isActive: boolean;
+  setPanelRef: (node: HTMLElement | null) => void;
+} & ImportFormContentProps) {
   return (
     <section
       id={sectionId}
       ref={setPanelRef}
       className={`panel ${isActive ? "active" : ""}`}
     >
-      <div className="section-heading">
-        <div>
-          <p className="eyebrow">Knowledge Production</p>
-          <h3>文档导入与自动提炼</h3>
-        </div>
-      </div>
-
-      <article className="surface-card import-flow-card">
-        <div className="stepper-grid">
-          {importSteps.map(([index, label], position) => {
-            const active = importStage === position + 1;
-            const completed = importStage > position + 1;
-            return (
-              <div
-                className={`stepper-item ${active ? "active" : ""} ${completed ? "completed" : ""}`}
-                key={label}
-              >
-                <span className="stepper-index">{index}</span>
-                <div>
-                  <p className="card-label">阶段 {index}</p>
-                  <strong>{label}</strong>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </article>
-
-      <div className="two-column">
-        <article className="surface-card">
-          <div className="card-head">
-            <div>
-              <p className="card-label">Upload</p>
-              <h4>上传文件或粘贴原文</h4>
-            </div>
-          </div>
-
-          <div className="import-info-grid">
-            <div className="info-mini-card">
-              <p className="card-label">支持格式</p>
-              <strong>.docx / .pdf / 图片 / .txt / .md</strong>
-            </div>
-            <div className="info-mini-card">
-              <p className="card-label">自动提炼</p>
-              <strong>标题 · 摘要 · 标签 · 分类</strong>
-            </div>
-            <div className="info-mini-card">
-              <p className="card-label">多模态能力</p>
-              <strong>PDF 解析 · 图片 OCR</strong>
-            </div>
-          </div>
-
-          <div className="upload-box">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".docx,.pdf,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp,.heic"
-              onChange={(event) =>
-                setSelectedFile(event.target.files?.[0] || null)
-              }
-            />
-            <p>
-              支持 `.docx`、`.pdf`、`.png/.jpg/.jpeg/.webp/.heic`、`.txt`、`.md`、`.csv`、`.json`；
-              PDF 会先走文本提取，图片会走 OCR，再自动生成标题、摘要、标签与分类建议。
+      <article className="surface-card">
+        <div className="card-head">
+          <div>
+            <h4>上传文件或粘贴原文</h4>
+            <p className="recent-meta import-card-copy">
+              先选输入方式，再直接导入到知识库。
             </p>
           </div>
-          <div className="meta-line">
-            <span className="meta-pill">
-              当前文件：{selectedFile?.name || "未选择"}
-            </span>
-            <span className="meta-pill">
-              来源模式：{selectedFile ? "文档导入" : "手动粘贴"}
-            </span>
-            <span className="meta-pill">
-              文件大小：{formatFileSize(selectedFile?.size)}
-            </span>
-          </div>
+        </div>
 
-          <div className="action-row">
-            <button
-              type="button"
-              className="primary-btn"
-              onClick={() =>
-                parseSelectedFile().catch((error) => showToast(error.message))
-              }
-            >
-              解析文件
-            </button>
-          </div>
-
-          <label>
-            <span>或直接粘贴文档原文</span>
-            <textarea
-              rows={12}
-              value={importText}
-              onChange={(event) => setImportText(event.target.value)}
-              placeholder="把制度、FAQ、会议纪要、复盘内容粘贴到这里"
-            />
-          </label>
-
-          <div className="action-row">
-            <button
-              type="button"
-              className="ghost-btn"
-              onClick={() =>
-                extractFromPastedText().catch((error) =>
-                  showToast(error.message)
-                )
-              }
-            >
-              提炼文本为知识
-            </button>
-          </div>
-        </article>
-
-        <article className="surface-card">
-          <div className="card-head">
-            <div>
-              <p className="card-label">Preview</p>
-              <h4>导入预览</h4>
-            </div>
-          </div>
-
-          {preview ? (
-            <form
-              className="editor-form"
-              onSubmit={(event) =>
-                savePreview(event).catch((error) => showToast(error.message))
-              }
-            >
-              <div className="preview-summary">
-                <p>
-                  <strong>{preview.title}</strong>
-                </p>
-                <p className="recent-meta">{preview.summary || "暂无摘要"}</p>
-              </div>
-              <div className="meta-line">
-                <span className="score-pill">
-                  分类：{preview.category || "待识别"}
-                </span>
-                <span className="score-pill">
-                  状态：{statusLabel(preview.status || "available")}
-                </span>
-                <span className="score-pill">
-                  标签数：
-                  {Array.isArray(preview.tags) ? preview.tags.length : 0}
-                </span>
-                {previewIngestMeta?.extraction_strategy ? (
-                  <span className="score-pill">
-                    解析策略：{previewIngestMeta.extraction_strategy}
-                  </span>
-                ) : null}
-              </div>
-              <div className="mini-stat-grid compact">
-                <div className="info-mini-card">
-                  <p className="card-label">质量评分</p>
-                  <strong>{previewQualityScore.toFixed(1)}</strong>
-                  <p className="recent-meta">
-                    {qualityLabel(previewQualityScore)}
-                  </p>
-                </div>
-                <div className="info-mini-card">
-                  <p className="card-label">媒体类型</p>
-                  <strong>{preview.media_type || "text"}</strong>
-                  <p className="recent-meta">决定后续展示方式</p>
-                </div>
-                {previewIngestMeta ? (
-                  <div className="info-mini-card">
-                    <p className="card-label">OCR / 页数</p>
-                    <strong>
-                      {previewIngestMeta.ocr_used ? "已启用 OCR" : "文本提取"} ·{" "}
-                      {previewIngestMeta.page_count || 1} 页
-                    </strong>
-                    <p className="recent-meta">
-                      {previewIngestMeta.empty_text
-                        ? "文字较少，建议补充人工说明"
-                        : "识别结果可继续人工校对"}
-                    </p>
-                  </div>
-                ) : null}
-              </div>
-              {previewIngestMeta?.empty_text ? (
-                <p className="form-hint">
-                  当前文件已完成解析，但机器识别到的文字较少。建议补充摘要、正文说明或上传更清晰的 PDF / 图片。
-                </p>
-              ) : null}
-
-              <label>
-                <span>标题</span>
-                <input
-                  value={preview.title || ""}
-                  onChange={(event) => updatePreview("title", event.target.value)}
-                />
-              </label>
-              <div className="split-grid">
-                <label>
-                  <span>分类</span>
-                  <input
-                    value={preview.category || ""}
-                    onChange={(event) =>
-                      updatePreview("category", event.target.value)
-                    }
-                  />
-                </label>
-                <label>
-                  <span>状态</span>
-                  <select
-                    value={preview.status || "available"}
-                    onChange={(event) =>
-                      updatePreview("status", event.target.value)
-                    }
-                  >
-                    <option value="available">可用</option>
-                    <option value="draft">草稿</option>
-                    <option value="unavailable">不可用</option>
-                  </select>
-                </label>
-              </div>
-              <label>
-                <span>标签</span>
-                <input
-                  value={
-                    Array.isArray(preview.tags)
-                      ? preview.tags.join(", ")
-                      : preview.tags || ""
-                  }
-                  onChange={(event) =>
-                    updatePreview(
-                      "tags",
-                      event.target.value
-                        .split(/[，,、;/\s]+/u)
-                        .filter(Boolean)
-                    )
-                  }
-                />
-              </label>
-              <label>
-                <span>摘要</span>
-                <textarea
-                  value={preview.summary || ""}
-                  onChange={(event) =>
-                    updatePreview("summary", event.target.value)
-                  }
-                  rows={4}
-                />
-              </label>
-              <label>
-                <span>正文</span>
-                <textarea
-                  value={preview.content || ""}
-                  onChange={(event) =>
-                    updatePreview("content", event.target.value)
-                  }
-                  rows={10}
-                />
-              </label>
-              <div className="action-row">
-                <button type="submit" className="primary-btn">
-                  保存为可用知识
-                </button>
-                <button
-                  type="button"
-                  className="ghost-btn"
-                  onClick={() =>
-                    commitPreview("draft").catch((error) =>
-                      showToast(error.message)
-                    )
-                  }
-                >
-                  保存为草稿
-                </button>
-              </div>
-            </form>
-          ) : (
-            <div className="preview-empty">
-              解析完成后，这里会展示 AI 生成的标题、摘要、分类和标签建议。
-            </div>
-          )}
-        </article>
-      </div>
+        <ImportFormContent {...importFormProps} />
+      </article>
     </section>
   );
 }

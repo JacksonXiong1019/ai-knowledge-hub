@@ -1,12 +1,5 @@
-import { Suspense } from "react";
-import KnowledgeHub from "../../components/knowledge-hub";
-import { getKnowledgeHubBootstrapData } from "../../lib/knowledge-hub-bootstrap";
+import { redirect } from "next/navigation";
 
 export default async function AgentPage() {
-  const props = await getKnowledgeHubBootstrapData("agent");
-  return (
-    <Suspense fallback={null}>
-      <KnowledgeHub {...props} initialView="agent" routeMode />
-    </Suspense>
-  );
+  redirect("/agents");
 }

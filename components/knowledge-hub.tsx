@@ -1,144 +1,74 @@
 // @ts-nocheck
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, lazy, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-
-const emptyForm = {
-  id: "",
-  title: "",
-  category: "",
-  status: "available",
-  review_status: "approved",
-  tags: "",
-  source_type: "manual",
-  summary: "",
-  content: "",
-  source_name: "",
-  attachment_url: "",
-  owner: "",
-  reviewer: "",
-  review_note: ""
-};
-
-const defaultPreviewMeta = {
-  fileName: "",
-  sourceType: "manual"
-};
-
-const defaultChatLog = [
-  {
-    role: "assistant",
-    content:
-      "欢迎使用专家 Agent。你可以直接询问制度、流程、SOP、导入策略或平台设计问题。",
-    sources: []
-  }
-];
-
-const SECTION_IDS = {
-  dashboard: "dashboard-panel",
-  knowledge: "knowledge-panel",
-  import: "import-panel",
-  agent: "agent-panel"
-};
-
-const VIEW_PATHS = {
-  dashboard: "/dashboard",
-  knowledge: "/knowledge",
-  import: "/import",
-  agent: "/agent"
-};
-
-function buildViewUrl(view, params = {}) {
-  const search = new URLSearchParams();
-  Object.entries(params).forEach(([key, value]) => {
-    if (value == null) return;
-    const normalized = String(value).trim();
-    if (!normalized) return;
-    search.set(key, normalized);
-  });
-  const query = search.toString();
-  return query ? `${VIEW_PATHS[view]}?${query}` : VIEW_PATHS[view];
-}
-
-function statusLabel(status) {
-  if (status === "available") return "可用";
-  if (status === "draft") return "草稿";
-  return "不可用";
-}
-
-function reviewStatusLabel(status) {
-  if (status === "approved") return "已通过";
-  if (status === "rejected") return "已驳回";
-  if (status === "pending") return "待审核";
-  return "未设置";
-}
-
-function versionActionLabel(action) {
-  if (action === "create") return "创建条目";
-  if (action === "update") return "更新内容";
-  if (action === "submit_review") return "提交审核";
-  if (action === "approve") return "审核通过";
-  if (action === "reject") return "驳回退回";
-  if (action === "seed") return "初始化导入";
-  return "变更记录";
-}
-
-function formatDate(value) {
-  if (!value) return "暂无";
-  return String(value).replace("T", " ").slice(0, 16);
-}
-
-function formatFileSize(bytes) {
-  const value = Number(bytes || 0);
-  if (!value) return "暂无";
-  if (value < 1024) return `${value} B`;
-  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
-  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function qualityLabel(score) {
-  const value = Number(score || 0);
-  if (value >= 60) return "高质量";
-  if (value >= 36) return "可直接补充";
-  return "需完善";
-}
-
-async function requestJson(url, options = {}) {
-  const response = await fetch(url, {
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {})
-    },
-    ...options
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.ok === false) {
-    throw new Error(data.error || "请求失败，请稍后再试");
-  }
-  return data;
-}
-
-function toBase64(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result || "");
-      resolve(result.split(",")[1] || "");
-    };
-    reader.onerror = () => reject(new Error("文件读取失败"));
-    reader.readAsDataURL(file);
-  });
-}
+import {
+  Suspense,
+  lazy,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState
+} from "react";
+import {
+  buildFaqCandidates,
+  buildKnowledgeSlices,
+  defaultChatLog,
+  emptyAgentBuilder,
+  emptyForm,
+  formatDate,
+  formatFileSize,
+  requestJson,
+  reviewStatusLabel,
+  scoreKnowledgeSimilarity,
+  statusLabel,
+  toBase64,
+  versionActionLabel,
+  wait
+} from "../lib/knowledge-hub-client";
+import {
+  buildViewUrl,
+  DEFAULT_KNOWLEDGE_CATEGORIES,
+  DEFAULT_SIDEBAR_WIDTH,
+  MAX_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  SECTION_IDS,
+  SIDEBAR_STORAGE_KEY,
+  SIDEBAR_WIDTH_STORAGE_KEY
+} from "../lib/knowledge-hub-routing";
+import {
+  buildKnowledgeHubModuleCards,
+  buildKnowledgeHubRouteHeaders,
+  knowledgeHubNavGroups
+} from "../lib/knowledge-hub-view-config";
+import EmptyState from "./knowledge-hub-sections/empty-state";
+import KnowledgeHubShell from "./knowledge-hub-shell";
 
 const KnowledgeSection = lazy(
   () => import("./knowledge-hub-sections/knowledge-section")
 );
+const KnowledgeEditorSection = lazy(
+  () => import("./knowledge-hub-sections/knowledge-editor-section")
+);
 const ImportSection = lazy(
   () => import("./knowledge-hub-sections/import-section")
 );
-const AgentSection = lazy(() => import("./knowledge-hub-sections/agent-section"));
+const AgentManagementSection = lazy(
+  () => import("./knowledge-hub-sections/agent-management-section")
+);
+const ChatWorkbenchSection = lazy(
+  () => import("./knowledge-hub-sections/chat-workbench-section")
+);
+const SkillManagementSection = lazy(
+  () => import("./knowledge-hub-sections/skill-management-section")
+);
+const AnalyticsSection = lazy(
+  () => import("./knowledge-hub-sections/analytics-section")
+);
+const SettingsSection = lazy(
+  () => import("./knowledge-hub-sections/settings-section")
+);
 
 function SectionFallback({ title, copy }) {
   return (
@@ -178,6 +108,7 @@ export default function KnowledgeHub({
   const [dashboard, setDashboard] = useState(initialDashboard);
   const [knowledge, setKnowledge] = useState(initialKnowledge);
   const [config, setConfig] = useState(initialConfig);
+  const [globalSearch, setGlobalSearch] = useState("");
   const [filters, setFilters] = useState({
     query: "",
     status: "",
@@ -185,10 +116,13 @@ export default function KnowledgeHub({
     tag: ""
   });
   const [form, setForm] = useState(emptyForm);
+  const [agentBuilder, setAgentBuilder] = useState(emptyAgentBuilder);
+  const [editorFaqs, setEditorFaqs] = useState([]);
+  const [editorSlices, setEditorSlices] = useState([]);
+  const [editorSimilarItems, setEditorSimilarItems] = useState([]);
   const [importText, setImportText] = useState("");
-  const [preview, setPreview] = useState(null);
-  const [importMeta, setImportMeta] = useState(defaultPreviewMeta);
   const [selectedFile, setSelectedFile] = useState(null);
+  const [importJob, setImportJob] = useState(null);
   const [chatLog, setChatLog] = useState(defaultChatLog);
   const [chatQuestion, setChatQuestion] = useState("");
   const [questionHistory, setQuestionHistory] = useState([]);
@@ -205,17 +139,122 @@ export default function KnowledgeHub({
   const [versionHistory, setVersionHistory] = useState([]);
   const [versionLoading, setVersionLoading] = useState(false);
   const [toast, setToast] = useState("");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
+  const [sidebarResizing, setSidebarResizing] = useState(false);
   const panelRefs = useRef({});
   const pendingScrollView = useRef("");
   const handledEditId = useRef("");
   const handledAutoQuestion = useRef("");
+  const handledAgentId = useRef("");
+  const sidebarResizeState = useRef({
+    startX: 0,
+    startWidth: DEFAULT_SIDEBAR_WIDTH
+  });
+  const dragUiStateRef = useRef({
+    cursor: "",
+    userSelect: ""
+  });
   const fileInputRef = useRef(null);
   const titleInputRef = useRef(null);
   const chatInputRef = useRef(null);
+  const agentNameInputRef = useRef(null);
+
+  function clampSidebarWidth(nextWidth) {
+    const viewportMax =
+      typeof window === "undefined"
+        ? MAX_SIDEBAR_WIDTH
+        : Math.min(
+            MAX_SIDEBAR_WIDTH,
+            Math.max(MIN_SIDEBAR_WIDTH, window.innerWidth - 360)
+          );
+    return Math.min(
+      viewportMax,
+      Math.max(MIN_SIDEBAR_WIDTH, Math.round(nextWidth))
+    );
+  }
 
   useEffect(() => {
     setView(initialView);
   }, [initialView]);
+
+  useEffect(() => {
+    try {
+      const storedValue = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
+      if (storedValue === "true") {
+        setSidebarCollapsed(true);
+      }
+      const storedWidth = Number(
+        window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY)
+      );
+      if (Number.isFinite(storedWidth) && storedWidth > 0) {
+        setSidebarWidth(clampSidebarWidth(storedWidth));
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        SIDEBAR_STORAGE_KEY,
+        String(sidebarCollapsed)
+      );
+    } catch {}
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        SIDEBAR_WIDTH_STORAGE_KEY,
+        String(sidebarWidth)
+      );
+    } catch {}
+  }, [sidebarWidth]);
+
+  useEffect(() => {
+    function handleResize() {
+      setSidebarWidth((current) => clampSidebarWidth(current));
+    }
+
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  useEffect(() => {
+    if (!sidebarResizing) {
+      return undefined;
+    }
+
+    dragUiStateRef.current = {
+      cursor: document.body.style.cursor,
+      userSelect: document.body.style.userSelect
+    };
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    function stopResize() {
+      setSidebarResizing(false);
+    }
+
+    function handlePointerMove(event) {
+      const delta = event.clientX - sidebarResizeState.current.startX;
+      setSidebarWidth(
+        clampSidebarWidth(sidebarResizeState.current.startWidth + delta)
+      );
+    }
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", stopResize);
+    window.addEventListener("pointercancel", stopResize);
+
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", stopResize);
+      window.removeEventListener("pointercancel", stopResize);
+      document.body.style.cursor = dragUiStateRef.current.cursor;
+      document.body.style.userSelect = dragUiStateRef.current.userSelect;
+    };
+  }, [sidebarResizing]);
 
   useEffect(() => {
     setExpertAgents(initialAgents);
@@ -226,6 +265,17 @@ export default function KnowledgeHub({
         current || (initialAgents[0]?.id ? String(initialAgents[0].id) : "")
     );
   }, [initialAgents, initialAgentInsights, initialAgentSessions]);
+
+  useEffect(() => {
+    setAgentBuilder((current) =>
+      current.model_name
+        ? current
+        : {
+            ...current,
+            model_name: initialConfig?.model || config?.model || "gpt-4.1-mini"
+          }
+    );
+  }, [config?.model, initialConfig?.model]);
 
   useEffect(() => {
     if (bootstrapped) {
@@ -316,8 +366,67 @@ export default function KnowledgeHub({
     }, 40);
   }
 
+  function focusAgentBuilder() {
+    window.setTimeout(() => {
+      agentNameInputRef.current?.focus();
+    }, 40);
+  }
+
   function triggerFilePicker() {
     fileInputRef.current?.click();
+  }
+
+  function toggleSidebar() {
+    setSidebarCollapsed((current) => !current);
+  }
+
+  function startSidebarResize(event) {
+    if (event.button !== 0 || sidebarCollapsed) {
+      return;
+    }
+    sidebarResizeState.current = {
+      startX: event.clientX,
+      startWidth: sidebarWidth
+    };
+    setSidebarResizing(true);
+  }
+
+  function nudgeSidebarWidth(delta) {
+    if (sidebarCollapsed) {
+      setSidebarCollapsed(false);
+    }
+    setSidebarWidth((current) => clampSidebarWidth(current + delta));
+  }
+
+  function handleSidebarResizeKeyDown(event) {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      nudgeSidebarWidth(-16);
+      return;
+    }
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      nudgeSidebarWidth(16);
+      return;
+    }
+    if (event.key === "Home") {
+      event.preventDefault();
+      setSidebarWidth(MIN_SIDEBAR_WIDTH);
+      return;
+    }
+    if (event.key === "End") {
+      event.preventDefault();
+      setSidebarWidth(clampSidebarWidth(MAX_SIDEBAR_WIDTH));
+    }
+  }
+
+  function focusSidebarSearch() {
+    if (sidebarCollapsed) {
+      setSidebarCollapsed(false);
+    }
+    window.setTimeout(() => {
+      document.querySelector(".sidebar-search .semi-input")?.focus();
+    }, 80);
   }
 
   function openView(nextView, options = {}) {
@@ -338,6 +447,57 @@ export default function KnowledgeHub({
 
   useEffect(() => {
     if (!routeMode || view !== "knowledge") {
+      return undefined;
+    }
+
+    let cancelled = false;
+    const nextFilters = {
+      query: searchParams.get("query") || "",
+      status: searchParams.get("status") || "",
+      category: searchParams.get("category") || "",
+      tag: searchParams.get("tag") || ""
+    };
+
+    setFilters((current) => {
+      if (
+        current.query === nextFilters.query &&
+        current.status === nextFilters.status &&
+        current.category === nextFilters.category &&
+        current.tag === nextFilters.tag
+      ) {
+        return current;
+      }
+      return nextFilters;
+    });
+
+    async function hydrateKnowledgeView() {
+      try {
+        const params = new URLSearchParams();
+        if (nextFilters.query) params.set("query", nextFilters.query);
+        if (nextFilters.status) params.set("status", nextFilters.status);
+        if (nextFilters.category) params.set("category", nextFilters.category);
+        if (nextFilters.tag) params.set("tag", nextFilters.tag);
+        const response = await requestJson(
+          `/api/knowledge?${params.toString()}`
+        );
+        if (!cancelled) {
+          setKnowledge(response.items);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          showToast(error.message);
+        }
+      }
+    }
+
+    hydrateKnowledgeView();
+    return () => {
+      cancelled = true;
+    };
+  }, [routeMode, searchParams, searchParamsKey, view]);
+
+  useEffect(() => {
+    if (!routeMode || view !== "editor") {
       return undefined;
     }
 
@@ -374,7 +534,7 @@ export default function KnowledgeHub({
   }, [routeMode, view, searchParams, searchParamsKey]);
 
   useEffect(() => {
-    if (!routeMode || view !== "agent") {
+    if (!routeMode || view !== "chat") {
       return undefined;
     }
 
@@ -393,7 +553,26 @@ export default function KnowledgeHub({
   }, [routeMode, view, searchParams, searchParamsKey]);
 
   useEffect(() => {
-    if (view !== "agent") {
+    if (!routeMode || view !== "chat") {
+      return undefined;
+    }
+
+    const agentId = searchParams.get("agent_id") || "";
+    if (!agentId) {
+      handledAgentId.current = "";
+      return undefined;
+    }
+    if (handledAgentId.current === agentId) {
+      return undefined;
+    }
+
+    handledAgentId.current = agentId;
+    bootstrapAgentWorkspace(agentId);
+    return undefined;
+  }, [routeMode, searchParams, searchParamsKey, view]);
+
+  useEffect(() => {
+    if (view !== "agents" && view !== "chat") {
       return undefined;
     }
     if (
@@ -413,6 +592,23 @@ export default function KnowledgeHub({
     expertAgents.length,
     view
   ]);
+
+  useEffect(() => {
+    if (routeMode) {
+      if (view === "knowledge") {
+        setGlobalSearch(searchParams.get("query") || "");
+        return;
+      }
+      if (view === "chat") {
+        setGlobalSearch(searchParams.get("question") || "");
+        return;
+      }
+    }
+
+    if (view !== "chat") {
+      setGlobalSearch(filters.query || "");
+    }
+  }, [filters.query, routeMode, searchParams, searchParamsKey, view]);
 
   async function loadAgentWorkspace(agentId = "") {
     const query = agentId ? `?agent_id=${encodeURIComponent(agentId)}` : "";
@@ -496,11 +692,16 @@ export default function KnowledgeHub({
 
     const agentId = await ensureActiveAgent();
     if (!routeMode) {
-      openView("agent", { scroll: true });
+      openView("chat", { scroll: true });
     }
     setChatLog((current) => [
       ...current,
-      { role: "user", content: question, sources: [] }
+      {
+        id: `user-${Date.now()}-${Math.random()}`,
+        role: "user",
+        content: question,
+        sources: []
+      }
     ]);
     setQuestionHistory((current) =>
       [question, ...current.filter((item) => item !== question)].slice(0, 6)
@@ -518,10 +719,7 @@ export default function KnowledgeHub({
         })
       });
       const data = response.data;
-      setChatLog((current) => [
-        ...current,
-        { role: "assistant", content: data.answer, sources: data.sources || [] }
-      ]);
+      await streamAssistantAnswer(data.answer, data.sources || []);
       setLatestInsight(data.insight_candidate);
       setLatestInsightSaved(Boolean(data.insight_saved));
       if (data.agent?.id) {
@@ -551,9 +749,11 @@ export default function KnowledgeHub({
       setChatLog((current) => [
         ...current,
         {
+          id: `assistant-error-${Date.now()}-${Math.random()}`,
           role: "assistant",
           content: `回答失败：${error.message}`,
-          sources: []
+          sources: [],
+          streaming: false
         }
       ]);
     } finally {
@@ -594,21 +794,386 @@ export default function KnowledgeHub({
     }
   }
 
+  function refreshEditorDerivedPanels(nextForm = form) {
+    const nextFaqs = buildFaqCandidates(nextForm.title, nextForm.content);
+    const nextSlices = buildKnowledgeSlices(nextForm.content);
+    const nextTags = String(nextForm.tags || "")
+      .split(/[，,、;/\s]+/u)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const similarItems = knowledge
+      .filter((item) => String(item.id) !== String(nextForm.id || ""))
+      .map((item) => ({
+        ...item,
+        similarity_score: scoreKnowledgeSimilarity(
+          item,
+          nextForm.title,
+          nextForm.category,
+          nextTags,
+          nextForm.content
+        )
+      }))
+      .filter((item) => item.similarity_score > 0)
+      .sort(
+        (left, right) =>
+          right.similarity_score - left.similarity_score ||
+          Number(right.usage_count || 0) - Number(left.usage_count || 0)
+      )
+      .slice(0, 5);
+
+    setEditorFaqs(nextFaqs);
+    setEditorSlices(nextSlices);
+    setEditorSimilarItems(similarItems);
+  }
+
+  function optimizeEditorContent() {
+    if (!form.content.trim()) {
+      showToast("先输入正文，再优化表达");
+      return;
+    }
+    const optimizedContent = String(form.content)
+      .replaceAll("\r\n", "\n")
+      .split("\n")
+      .map((line) => line.replace(/\s+/g, " ").trim())
+      .filter(Boolean)
+      .join("\n");
+    const nextForm = {
+      ...form,
+      content: optimizedContent
+    };
+    setForm(nextForm);
+    refreshEditorDerivedPanels(nextForm);
+    showToast("已完成正文表达优化");
+  }
+
+  function generateEditorFaqs(insertIntoContent = false) {
+    if (!form.content.trim()) {
+      showToast("先输入正文，再提炼 FAQ");
+      return;
+    }
+    const nextFaqs = buildFaqCandidates(form.title, form.content);
+    setEditorFaqs(nextFaqs);
+    if (insertIntoContent && nextFaqs.length) {
+      const faqBlock = [
+        "## FAQ",
+        ...nextFaqs.map(
+          (item, index) =>
+            `Q${index + 1}：${item.question}\nA${index + 1}：${item.answer}`
+        )
+      ].join("\n\n");
+      const nextForm = {
+        ...form,
+        content: `${form.content.trim()}\n\n${faqBlock}`.trim()
+      };
+      setForm(nextForm);
+      refreshEditorDerivedPanels(nextForm);
+      showToast("已提炼 FAQ 并追加到正文");
+      return;
+    }
+    showToast(`已提炼 ${nextFaqs.length} 条 FAQ`);
+  }
+
+  function generateEditorSlices() {
+    if (!form.content.trim()) {
+      showToast("先输入正文，再生成知识切片");
+      return;
+    }
+    const nextSlices = buildKnowledgeSlices(form.content);
+    setEditorSlices(nextSlices);
+    showToast(`已生成 ${nextSlices.length} 个知识切片`);
+  }
+
+  function detectSimilarKnowledge() {
+    const nextTags = String(form.tags || "")
+      .split(/[，,、;/\s]+/u)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const similarItems = knowledge
+      .filter((item) => String(item.id) !== String(form.id || ""))
+      .map((item) => ({
+        ...item,
+        similarity_score: scoreKnowledgeSimilarity(
+          item,
+          form.title,
+          form.category,
+          nextTags,
+          form.content
+        )
+      }))
+      .filter((item) => item.similarity_score > 0)
+      .sort(
+        (left, right) =>
+          right.similarity_score - left.similarity_score ||
+          Number(right.usage_count || 0) - Number(left.usage_count || 0)
+      )
+      .slice(0, 5);
+    setEditorSimilarItems(similarItems);
+    if (!similarItems.length) {
+      showToast("当前未发现明显相似的知识条目");
+      return;
+    }
+    showToast(`发现 ${similarItems.length} 条相似知识，可在右侧面板查看`);
+  }
+
+  function publishForQa() {
+    const nextForm = {
+      ...form,
+      status: "available",
+      review_status: "approved"
+    };
+    setForm(nextForm);
+    showToast("当前知识已标记为可问答知识");
+  }
+
+  async function copySkillSnippet(agent) {
+    const snippet = `POST /api/skill/query\n{\n  "question": "请回答当前业务问题",\n  "agent_id": ${agent.id}\n}`;
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(snippet);
+      }
+      showToast("Skill 调用示例已复制");
+    } catch {
+      showToast("当前环境不支持自动复制，但 Skill 接口已经可用");
+    }
+  }
+
+  async function streamAssistantAnswer(answer, sources = []) {
+    const messageId = `assistant-${Date.now()}-${Math.random()}`;
+    const fullText = String(answer || "");
+    setChatLog((current) => [
+      ...current,
+      {
+        id: messageId,
+        role: "assistant",
+        content: "",
+        sources: [],
+        streaming: true
+      }
+    ]);
+
+    const step = Math.max(8, Math.ceil(fullText.length / 32));
+    for (let cursor = 0; cursor < fullText.length; cursor += step) {
+      const partial = fullText.slice(0, cursor + step);
+      setChatLog((current) =>
+        current.map((item) =>
+          item.id === messageId ? { ...item, content: partial } : item
+        )
+      );
+      await new Promise((resolve) => window.setTimeout(resolve, 24));
+    }
+
+    setChatLog((current) =>
+      current.map((item) =>
+        item.id === messageId
+          ? { ...item, content: fullText, sources, streaming: false }
+          : item
+      )
+    );
+  }
+
+  function voteMessage(index, feedback) {
+    setChatLog((current) =>
+      current.map((item, itemIndex) =>
+        itemIndex === index
+          ? {
+              ...item,
+              feedback: item.feedback === feedback ? "" : feedback
+            }
+          : item
+      )
+    );
+    showToast(feedback === "up" ? "已记录正向反馈" : "已记录改进反馈");
+  }
+
+  function updateAgentBuilder(field, value) {
+    setAgentBuilder((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetAgentBuilder() {
+    setAgentBuilder({
+      ...emptyAgentBuilder,
+      model_name: config?.model || initialConfig?.model || "gpt-4.1-mini"
+    });
+  }
+
+  function startNewAgent() {
+    resetAgentBuilder();
+    if (routeMode && view !== "agents") {
+      openView("agents");
+    }
+    focusAgentBuilder();
+  }
+
+  function editAgent(agent) {
+    setAgentBuilder({
+      id: String(agent.id || ""),
+      name: agent.name || "",
+      description: agent.description || "",
+      category: agent.scope_category || "",
+      model_name: agent.model_name || config?.model || "gpt-4.1-mini",
+      temperature: String(
+        Number.isFinite(Number(agent.temperature))
+          ? Number(agent.temperature)
+          : 0.2
+      ),
+      citations_enabled: Boolean(agent.citations_enabled),
+      auto_extract_enabled: Boolean(agent.auto_extract_enabled),
+      system_prompt: agent.system_prompt || ""
+    });
+    setActiveAgentId(String(agent.id || ""));
+    if (routeMode && view !== "agents") {
+      openView("agents");
+      return;
+    }
+    focusAgentBuilder();
+  }
+
+  async function saveAgentBuilder(event) {
+    event.preventDefault();
+    if (!agentBuilder.name.trim()) {
+      showToast("先填写 Agent 名称");
+      return;
+    }
+
+    const response = await requestJson("/api/agents", {
+      method: "POST",
+      body: JSON.stringify({
+        id: agentBuilder.id || undefined,
+        name: agentBuilder.name.trim(),
+        description: agentBuilder.description.trim(),
+        category: agentBuilder.category.trim(),
+        model_name: agentBuilder.model_name.trim(),
+        temperature: Number(agentBuilder.temperature || 0.2),
+        citations_enabled: Boolean(agentBuilder.citations_enabled),
+        auto_extract_enabled: Boolean(agentBuilder.auto_extract_enabled),
+        system_prompt: agentBuilder.system_prompt.trim()
+      })
+    });
+
+    const agent = response.agent;
+    setActiveAgentId(String(agent.id));
+    await loadAgentWorkspace(agent.id);
+    setAgentBuilder({
+      id: String(agent.id || ""),
+      name: agent.name || "",
+      description: agent.description || "",
+      category: agent.scope_category || "",
+      model_name: agent.model_name || config?.model || "gpt-4.1-mini",
+      temperature: String(
+        Number.isFinite(Number(agent.temperature))
+          ? Number(agent.temperature)
+          : 0.2
+      ),
+      citations_enabled: Boolean(agent.citations_enabled),
+      auto_extract_enabled: Boolean(agent.auto_extract_enabled),
+      system_prompt: agent.system_prompt || ""
+    });
+    showToast(agentBuilder.id ? "Agent 配置已更新" : "专家 Agent 已创建");
+  }
+
+  function launchAgentChat(agent) {
+    if (agent?.id) {
+      setActiveAgentId(String(agent.id));
+      setAgentSessionId("");
+      if (routeMode) {
+        openView("chat", { params: { agent_id: agent.id } });
+        return;
+      }
+    }
+    if (!routeMode) {
+      openView("chat", { scroll: true });
+    }
+  }
+
+  function resumeAgentSession(session) {
+    const restoredMessages = Array.isArray(session.messages)
+      ? session.messages.map((message, index) => ({
+          id: `session-${session.id}-${index}`,
+          role: message.role,
+          content: message.content,
+          sources:
+            message.role === "assistant" &&
+            index === session.messages.length - 1
+              ? session.last_sources || []
+              : [],
+          streaming: false,
+          feedback: ""
+        }))
+      : [];
+    setActiveAgentId(String(session.agent_id));
+    setAgentSessionId(String(session.id));
+    setChatLog(restoredMessages.length ? restoredMessages : defaultChatLog);
+    setLatestInsightSaved(Boolean(session.auto_insight_id));
+    const matchedInsight =
+      agentInsights.find(
+        (item) => Number(item.id) === Number(session.auto_insight_id)
+      ) || null;
+    setLatestInsight(matchedInsight);
+  }
+
+  function submitGlobalSearch(event) {
+    event.preventDefault();
+    const normalized = globalSearch.trim();
+
+    if (view === "chat") {
+      if (!normalized) {
+        showToast("先输入一个问题");
+        return;
+      }
+      if (routeMode) {
+        openView("chat", {
+          params: {
+            question: normalized,
+            agent_id: activeAgentId || undefined
+          }
+        });
+        return;
+      }
+      askQuestion(normalized).catch((error) => showToast(error.message));
+      return;
+    }
+
+    const nextFilters = {
+      query: normalized,
+      status: "",
+      category: "",
+      tag: ""
+    };
+
+    if (routeMode) {
+      openView("knowledge", {
+        params: normalized ? { query: normalized } : {}
+      });
+      return;
+    }
+
+    setFilters(nextFilters);
+    loadKnowledge(nextFilters).catch((error) => showToast(error.message));
+    openView("knowledge", { scroll: true });
+  }
+
   function updateForm(field, value) {
-    setForm((current) => ({ ...current, [field]: value }));
+    setForm((current) => {
+      const nextForm = { ...current, [field]: value };
+      refreshEditorDerivedPanels(nextForm);
+      return nextForm;
+    });
   }
 
   function resetEditor() {
     setForm(emptyForm);
     setVersionHistory([]);
+    setEditorFaqs([]);
+    setEditorSlices([]);
+    setEditorSimilarItems([]);
   }
 
   function startNewKnowledge() {
     resetEditor();
     if (routeMode) {
-      router.replace(buildViewUrl("knowledge"));
+      router.push(buildViewUrl("editor"));
     } else {
-      openView("knowledge", { scroll: true });
+      openView("editor", { scroll: true });
     }
     focusEditorTitle();
   }
@@ -629,7 +1194,7 @@ export default function KnowledgeHub({
   }
 
   function fillEditor(item) {
-    setForm({
+    const nextForm = {
       id: String(item.id),
       title: item.title || "",
       category: item.category || "",
@@ -644,18 +1209,20 @@ export default function KnowledgeHub({
       owner: item.owner || "",
       reviewer: item.reviewer || "",
       review_note: item.review_note || ""
-    });
+    };
+    setForm(nextForm);
+    refreshEditorDerivedPanels(nextForm);
     loadVersions(item.id).catch((error) => showToast(error.message));
   }
 
   function populateEditor(item) {
-    if (routeMode && view !== "knowledge") {
-      openView("knowledge", { params: { edit: item.id } });
+    if (routeMode && view !== "editor") {
+      openView("editor", { params: { edit: item.id } });
       return;
     }
     fillEditor(item);
     if (!routeMode) {
-      openView("knowledge", { scroll: true });
+      openView("editor", { scroll: true });
     }
   }
 
@@ -722,19 +1289,23 @@ export default function KnowledgeHub({
     });
 
     const nextPreview = response.preview;
-    setForm((current) => ({
-      ...current,
-      title: current.title || nextPreview.title || "",
-      category: current.category || nextPreview.category || "",
-      summary: nextPreview.summary || current.summary,
-      tags: (nextPreview.tags || []).join(", "),
-      source_name: current.source_name || nextPreview.source_name || ""
-    }));
+    setForm((current) => {
+      const nextForm = {
+        ...current,
+        title: current.title || nextPreview.title || "",
+        category: current.category || nextPreview.category || "",
+        summary: nextPreview.summary || current.summary,
+        tags: (nextPreview.tags || []).join(", "),
+        source_name: current.source_name || nextPreview.source_name || ""
+      };
+      refreshEditorDerivedPanels(nextForm);
+      return nextForm;
+    });
     showToast("已根据正文提炼出摘要、标签和分类建议");
   }
 
-  async function applyFilters() {
-    await loadKnowledge(filters);
+  async function applyFilters(nextFilters = filters) {
+    await loadKnowledge(nextFilters);
   }
 
   async function resetFilters() {
@@ -766,7 +1337,7 @@ export default function KnowledgeHub({
         body: JSON.stringify({ event_type: "search", query: item.title })
       }).catch(() => {});
       if (routeMode) {
-        openView("agent", { params: { question } });
+        openView("chat", { params: { question } });
       } else {
         await askQuestion(question);
         showToast("已基于该条目发起问答");
@@ -849,7 +1420,7 @@ export default function KnowledgeHub({
   async function parseSelectedFile() {
     if (!selectedFile) {
       showToast("先选择一个文件");
-      return;
+      return false;
     }
 
     const encodedContent = await toBase64(selectedFile);
@@ -858,78 +1429,71 @@ export default function KnowledgeHub({
       body: JSON.stringify({
         file_name: selectedFile.name,
         encoded_content: encodedContent,
-        commit: false
+        commit: true,
+        async: true
       })
     });
 
-    setImportMeta({
-      fileName: selectedFile.name,
-      sourceType: "document"
-    });
-    setPreview(response.preview);
-    showToast("文件解析完成");
+    if (response.async && response.job?.id) {
+      setImportJob(response.job);
+      showToast("文件已提交解析，正在后台导入");
+
+      for (let attempt = 0; attempt < 120; attempt += 1) {
+        await wait(500);
+        const jobResponse = await requestJson(`/api/jobs/${response.job.id}`);
+        setImportJob(jobResponse.job || null);
+
+        if (jobResponse.job?.status === "completed") {
+          setImportJob(null);
+          setSelectedFile(null);
+          showToast("文件已导入知识库");
+          await refreshOverview();
+          return true;
+        }
+
+        if (jobResponse.job?.status === "failed") {
+          setImportJob(null);
+          throw new Error(jobResponse.job.error || "文件导入失败");
+        }
+      }
+
+      throw new Error("导入任务超时，请稍后查看任务状态");
+    }
+
+    setSelectedFile(null);
+    showToast("文件已导入知识库");
+    await refreshOverview();
+    return true;
   }
 
   async function extractFromPastedText() {
     if (!importText.trim()) {
       showToast("先粘贴文本内容");
-      return;
+      return false;
     }
 
     const response = await requestJson("/api/knowledge/extract", {
       method: "POST",
       body: JSON.stringify({
         content: importText,
-        file_name: "pasted-text.txt"
+        file_name: ""
       })
     });
-
-    setImportMeta({
-      fileName: "pasted-text.txt",
-      sourceType: "manual"
-    });
-    setPreview(response.preview);
-    showToast("文本提炼完成");
-  }
-
-  function updatePreview(field, value) {
-    setPreview((current) => ({ ...current, [field]: value }));
-  }
-
-  async function commitPreview(statusOverride = "") {
-    if (!preview?.title?.trim() || !preview?.content?.trim()) {
-      showToast("预览标题和正文不能为空");
-      return;
-    }
 
     await requestJson("/api/knowledge", {
       method: "POST",
       body: JSON.stringify({
-        ...preview,
-        title: preview.title.trim(),
-        category: String(preview.category || "").trim(),
-        tags: Array.isArray(preview.tags)
-          ? preview.tags
-          : String(preview.tags || ""),
-        summary: String(preview.summary || "").trim(),
-        content: preview.content.trim(),
-        status: statusOverride || preview.status || "available",
-        source_type: importMeta.sourceType,
-        source_name: importMeta.fileName
+        ...response.preview,
+        source_type: "manual",
+        source_name: "pasted-text.txt"
       })
     });
 
-    setPreview(null);
     setImportText("");
-    setImportMeta(defaultPreviewMeta);
     setSelectedFile(null);
-    showToast("导入知识已保存");
+    showToast("文本已导入知识库");
     await refreshOverview();
-  }
-
-  async function savePreview(event) {
-    event.preventDefault();
-    await commitPreview();
+    return true;
   }
 
   async function sendQuestion() {
@@ -954,19 +1518,118 @@ export default function KnowledgeHub({
   }
 
   const stats = dashboard?.stats;
-  const hotItems = dashboard?.hot_items || [];
+  const hotItems = useMemo(
+    () => dashboard?.hot_items || [],
+    [dashboard?.hot_items]
+  );
   const recentItems = dashboard?.recent_items || [];
   const pendingReviewItems = dashboard?.review_queue || [];
+  const missQuestions = dashboard?.miss_questions || [];
   const categoryDistribution = useMemo(
     () => dashboard?.category_distribution || [],
     [dashboard?.category_distribution]
   );
-  const sourceDistribution = dashboard?.source_distribution || [];
-  const topTags = dashboard?.top_tags || [];
+  const sourceDistribution = useMemo(
+    () => dashboard?.source_distribution || [],
+    [dashboard?.source_distribution]
+  );
+  const topTags = useMemo(
+    () => dashboard?.top_tags || [],
+    [dashboard?.top_tags]
+  );
   const usageTrend = useMemo(
     () => dashboard?.usage_trend || [],
     [dashboard?.usage_trend]
   );
+  const hotItemsSummary = useMemo(() => {
+    const leader = hotItems[0] || null;
+    const totalUsage = hotItems.reduce(
+      (sum, item) => sum + Number(item.usage_count || 0),
+      0
+    );
+
+    return {
+      leaderUsage: Number(leader?.usage_count || 0),
+      totalUsage
+    };
+  }, [hotItems]);
+  const usageTrendSummary = useMemo(() => {
+    const total = usageTrend.reduce(
+      (sum, item) => sum + Number(item.count || 0),
+      0
+    );
+    const peakEntry = usageTrend.reduce(
+      (currentPeak, item) =>
+        Number(item.count || 0) > Number(currentPeak?.count || 0)
+          ? item
+          : currentPeak,
+      null
+    );
+
+    return {
+      total,
+      average: usageTrend.length ? Math.round(total / usageTrend.length) : 0,
+      peakDay: peakEntry?.day ? peakEntry.day.slice(5) : "--",
+      peakValue: Number(peakEntry?.count || 0)
+    };
+  }, [usageTrend]);
+  const distributionPanels = useMemo(() => {
+    const groups = [
+      {
+        key: "category",
+        eyebrow: "Category Mix",
+        title: "分类分布",
+        subtitle: "看哪些主题正在承接更多知识沉淀",
+        items: categoryDistribution,
+        hint: "Categories are distributed from current knowledge coverage"
+      },
+      {
+        key: "source",
+        eyebrow: "Source Footprint",
+        title: "来源分布",
+        subtitle: "观察知识来自人工录入、导入还是对话沉淀",
+        items: sourceDistribution,
+        hint: "Source types will grow as production pipelines expand"
+      },
+      {
+        key: "tag",
+        eyebrow: "Tag Signal",
+        title: "热门标签",
+        subtitle: "识别最常被复用和关联的主题关键词",
+        items: topTags,
+        hint: "Tag strength will emerge after more governance and usage"
+      }
+    ];
+
+    return groups.map((group) => {
+      const total = group.items.reduce(
+        (sum, item) => sum + Number(item.count || 0),
+        0
+      );
+      const max = Math.max(
+        ...group.items.map((item) => Number(item.count || 0)),
+        1
+      );
+      const rankedItems = group.items.slice(0, 5).map((item, index) => {
+        const count = Number(item.count || 0);
+        return {
+          ...item,
+          count,
+          rank: index + 1,
+          share: total ? Math.round((count / total) * 100) : 0,
+          width: Math.max((count / max) * 100, count ? 14 : 0)
+        };
+      });
+      const lead = rankedItems[0] || null;
+
+      return {
+        ...group,
+        total,
+        lead,
+        items: rankedItems
+      };
+    });
+  }, [categoryDistribution, sourceDistribution, topTags]);
   const hasActiveQuery = Boolean(filters.query.trim());
   const canSubmitCurrent =
     Boolean(form.id) &&
@@ -986,13 +1649,15 @@ export default function KnowledgeHub({
     let nextPendingCount = 0;
     let nextRiskCount = 0;
 
-    [...categoryDistribution.map((item) => item.label), ...knowledge.map((item) => item.category)].forEach(
-      (category) => {
-        if (!category || seenCategories.has(category)) return;
-        seenCategories.add(category);
-        nextCategoryOptions.push(category);
-      }
-    );
+    [
+      ...DEFAULT_KNOWLEDGE_CATEGORIES,
+      ...categoryDistribution.map((item) => item.label),
+      ...knowledge.map((item) => item.category)
+    ].forEach((category) => {
+      if (!category || seenCategories.has(category)) return;
+      seenCategories.add(category);
+      nextCategoryOptions.push(category);
+    });
 
     for (const item of knowledge) {
       if (item.status === "draft") nextDraftCount += 1;
@@ -1037,15 +1702,6 @@ export default function KnowledgeHub({
     form.summary,
     form.tags
   ]);
-  const importStage = preview ? 3 : selectedFile || importText.trim() ? 2 : 1;
-  const importSteps = [
-    ["1", "选择来源"],
-    ["2", "内容解析"],
-    ["3", "人工校对"],
-    ["4", "确认入库"]
-  ];
-  const previewQualityScore = Number(preview?.quality_score || 0);
-  const previewIngestMeta = preview?.ingest_meta || null;
   const {
     activeAgent,
     latestAnswerSources,
@@ -1107,7 +1763,12 @@ export default function KnowledgeHub({
       ["最近引用", latestAnswerSources.length],
       ["自动沉淀", agentInsights.length]
     ],
-    [agentInsights.length, chatLog, expertAgents.length, latestAnswerSources.length]
+    [
+      agentInsights.length,
+      chatLog,
+      expertAgents.length,
+      latestAnswerSources.length
+    ]
   );
   const heroMetrics = useMemo(
     () => [
@@ -1121,143 +1782,86 @@ export default function KnowledgeHub({
     ],
     [stats?.available, stats?.imported, stats?.pending_review, usageTrend]
   );
-  const moduleCards = useMemo(
-    () => [
-      {
-        key: "knowledge",
-        eyebrow: "Knowledge Ops",
-        title: "知识治理工作台",
-        stat: `${stats?.total ?? 0} 条知识`,
-        hint: `${stats?.pending_review ?? 0} 条待审核 · 支持版本追踪`
-      },
-      {
-        key: "import",
-        eyebrow: "Knowledge Intake",
-        title: "文档导入流水线",
-        stat: preview
-          ? "预览已生成"
-          : selectedFile
-            ? "待解析"
-            : `${stats?.imported ?? 0} 条已导入`,
-        hint: selectedFile?.name || "支持 docx / txt / md / csv / json"
-      },
-      {
-        key: "agent",
-        eyebrow: "Expert Agent",
-        title: "Grounded 问答台",
-        stat: config?.enabled ? `LLM · ${config.model}` : "Hybrid Retrieval",
-        hint: `${stats?.available ?? 0} 条可消费知识 · 引用可追溯`
-      }
-    ],
-    [
-      config?.enabled,
-      config?.model,
-      preview,
-      selectedFile,
-      stats?.available,
-      stats?.imported,
-      stats?.pending_review,
-      stats?.total
-    ]
+  const importedItems = useMemo(
+    () =>
+      knowledge.filter((item) => item.source_type === "document").slice(0, 5),
+    [knowledge]
   );
-  const routeHeaders = {
-    dashboard: {
-      eyebrow: "Workspace / Dashboard",
-      title: "平台总览工作区",
-      description:
-        "集中查看知识规模、治理状态、热度分布和审核队列，适合作为首页驾驶舱和演示入口。",
-      chips: [
-        `总知识 ${stats?.total ?? 0}`,
-        `草稿 ${stats?.draft ?? 0}`,
-        `7日交互 ${heroMetrics[3][1]}`
-      ],
-      primary: {
-        kind: "link",
-        label: "进入知识管理",
-        href: buildViewUrl("knowledge")
-      },
-      secondary: {
-        kind: "link",
-        label: "打开文档导入",
-        href: buildViewUrl("import")
-      }
-    },
-    knowledge: {
-      eyebrow: "Workspace / Knowledge Ops",
-      title: "知识治理工作台",
-      description:
-        "在这里完成知识录入、筛选检索、审核发布和版本追踪，保证知识真正可管理、可复用。",
-      chips: [
-        `当前结果 ${knowledge.length}`,
-        `待审核 ${filteredPendingCount}`,
-        `治理风险 ${filteredRiskCount}`
-      ],
-      primary: {
-        kind: "button",
-        label: "新建知识条目",
-        onClick: startNewKnowledge,
-        tone: "primary"
-      },
-      secondary: {
-        kind: "link",
-        label: "前往文档导入",
-        href: buildViewUrl("import")
-      }
-    },
-    import: {
-      eyebrow: "Workspace / Knowledge Intake",
-      title: "文档导入流水线",
-      description:
-        "从文档接入到结构化提炼再到入库确认，把资料接入过程拆成更清晰的生产链路。",
-      chips: [
-        `累计导入 ${stats?.imported ?? 0}`,
-        `当前文件 ${selectedFile?.name || "未选择"}`,
-        `预览 ${preview ? "已生成" : "待生成"}`
-      ],
-      primary: {
-        kind: "button",
-        label: "选择导入文件",
-        onClick: triggerFilePicker,
-        tone: "primary"
-      },
-      secondary: {
-        kind: "link",
-        label: "查看知识列表",
-        href: buildViewUrl("knowledge")
-      }
-    },
-    agent: {
-      eyebrow: "Workspace / Expert Agent",
-      title: "专家问答工作台",
-      description:
-        "围绕知识引用、问题推荐和对话沉淀组织问答链路，让 Agent 的消费体验更像正式业务台。",
-      chips: [
-        `可消费知识 ${stats?.available ?? 0}`,
-        `已生成 Agent ${expertAgents.length}`,
-        `自动沉淀 ${currentAgentInsights.length}`
-      ],
-      primary: {
-        kind: "button",
-        label: activeAgent ? "聚焦提问框" : "一键生成 Agent",
-        onClick: activeAgent
-          ? focusChatComposer
-          : () =>
-              generateAgentNow().catch((error) => showToast(error.message)),
-        tone: "primary"
-      },
-      secondary: activeAgent
-        ? { kind: "button", label: "开始新会话", onClick: resetAgentSession }
-        : {
-            kind: "link",
-            label: "返回知识管理",
-            href: buildViewUrl("knowledge")
-          }
-    }
-  };
+  const staleKnowledgeCount = useMemo(() => {
+    const now = Date.now();
+    return knowledge.filter((item) => {
+      const updatedAt = Date.parse(String(item.updated_at || ""));
+      if (!Number.isFinite(updatedAt)) return false;
+      return now - updatedAt > 1000 * 60 * 60 * 24 * 30;
+    }).length;
+  }, [knowledge]);
+  const availableAgentCategories = useMemo(
+    () =>
+      categoryOptions.filter(
+        (value, index, items) => items.indexOf(value) === index
+      ),
+    [categoryOptions]
+  );
+  const agentSummaryById = useMemo(() => {
+    return expertAgents.reduce((collection, agent) => {
+      const sessions = agentSessions.filter(
+        (item) => String(item.agent_id) === String(agent.id)
+      );
+      collection[String(agent.id)] = {
+        sessionCount: sessions.length,
+        questionCount: sessions.reduce(
+          (sum, item) => sum + Number(item.question_count || 0),
+          0
+        )
+      };
+      return collection;
+    }, {});
+  }, [agentSessions, expertAgents]);
+  const moduleCards = buildKnowledgeHubModuleCards({
+    stats,
+    form,
+    selectedFile,
+    importText,
+    expertAgentsCount: expertAgents.length,
+    activeAgent,
+    latestAnswerSourcesCount: latestAnswerSources.length,
+    usageTrendTotal: usageTrendSummary.total,
+    staleKnowledgeCount
+  });
+  const routeHeaders = buildKnowledgeHubRouteHeaders({
+    stats,
+    heroMetrics,
+    knowledgeCount: knowledge.length,
+    filteredPendingCount,
+    filteredRiskCount,
+    form,
+    statusLabel,
+    reviewStatusLabel,
+    selectedFile,
+    importText,
+    expertAgentsCount: expertAgents.length,
+    activeAgent,
+    activeAgentId,
+    currentAgentInsightsCount: currentAgentInsights.length,
+    config,
+    usageTrendSummary,
+    staleKnowledgeCount,
+    startNewKnowledge,
+    focusEditorTitle,
+    triggerFilePicker,
+    startNewAgent,
+    focusChatComposer,
+    generateAgentNow,
+    showToast,
+    resetAgentSession
+  });
   const currentRouteHeader = routeHeaders[view];
-  const showOverviewIntro = !routeMode || view === "dashboard";
+  const useDocsChrome = routeMode;
+  const showOverviewIntro = !routeMode;
   const shouldRenderSection = (section) => !routeMode || view === section;
+  const navGroups = knowledgeHubNavGroups;
   const knowledgeSectionProps = {
+    mode: "catalog",
     sectionId: SECTION_IDS.knowledge,
     isActive: view === "knowledge",
     setPanelRef: (node) => {
@@ -1292,7 +1896,57 @@ export default function KnowledgeHub({
     versionLoading,
     versionHistory,
     versionActionLabel,
-    formatDate
+    formatDate,
+    startNewKnowledge,
+    openImportCenter: () => openView("import"),
+    useImportModal: routeMode,
+    importFormProps: {
+      fileInputRef,
+      selectedFile,
+      setSelectedFile,
+      formatFileSize,
+      parseSelectedFile,
+      showToast,
+      importText,
+      setImportText,
+      extractFromPastedText,
+      importJob
+    }
+  };
+  const editorSectionProps = {
+    sectionId: SECTION_IDS.editor,
+    isActive: view === "editor",
+    setPanelRef: (node) => {
+      panelRefs.current.editor = node;
+    },
+    form,
+    titleInputRef,
+    updateForm,
+    saveKnowledge,
+    showToast,
+    extractEditorFields,
+    resetEditor,
+    duplicateCurrentAsDraft,
+    currentGovernanceTips,
+    canSubmitCurrent,
+    canApproveCurrent,
+    handleReviewAction,
+    versionLoading,
+    versionHistory,
+    versionActionLabel,
+    statusLabel,
+    reviewStatusLabel,
+    formatDate,
+    knowledge,
+    populateEditor,
+    editorFaqs,
+    editorSlices,
+    editorSimilarItems,
+    optimizeEditorContent,
+    generateEditorFaqs,
+    generateEditorSlices,
+    detectSimilarKnowledge,
+    publishForQa
   };
   const importSectionProps = {
     sectionId: SECTION_IDS.import,
@@ -1300,8 +1954,6 @@ export default function KnowledgeHub({
     setPanelRef: (node) => {
       panelRefs.current.import = node;
     },
-    importSteps,
-    importStage,
     fileInputRef,
     selectedFile,
     setSelectedFile,
@@ -1310,505 +1962,542 @@ export default function KnowledgeHub({
     showToast,
     importText,
     setImportText,
-    extractFromPastedText,
-    preview,
-    savePreview,
-    statusLabel,
-    previewIngestMeta,
-    previewQualityScore,
-    qualityLabel,
-    updatePreview,
-    commitPreview
+    extractFromPastedText
   };
-  const agentSectionProps = {
-    sectionId: SECTION_IDS.agent,
-    isActive: view === "agent",
+  const agentManagementSectionProps = {
+    sectionId: SECTION_IDS.agents,
+    isActive: view === "agents",
     setPanelRef: (node) => {
-      panelRefs.current.agent = node;
+      panelRefs.current.agents = node;
     },
+    agentNameInputRef,
+    expertAgents,
+    activeAgentId,
     activeAgent,
-    config,
-    agentSessionId,
-    generateAgentNow,
-    resetAgentSession,
-    agentBusy,
+    startNewAgent,
+    editAgent,
+    saveAgentBuilder,
+    resetAgentBuilder,
+    launchAgentChat,
+    activateAgent,
     showToast,
-    agentMetrics,
+    agentBuilder,
+    updateAgentBuilder,
+    availableAgentCategories,
+    config,
+    agentSummaryById,
+    formatDate,
+    copySkillSnippet
+  };
+  const chatWorkbenchSectionProps = {
+    sectionId: SECTION_IDS.chat,
+    isActive: view === "chat",
+    setPanelRef: (node) => {
+      panelRefs.current.chat = node;
+    },
+    routeMode,
+    activeAgent,
     chatLog,
-    populateEditor,
-    chatInputRef,
     chatQuestion,
     setChatQuestion,
     sendQuestion,
+    agentBusy,
+    chatInputRef,
+    populateEditor,
+    showToast,
+    voteMessage
+  };
+  const skillManagementSectionProps = {
+    sectionId: SECTION_IDS.skills,
+    isActive: view === "skills",
+    setPanelRef: (node) => {
+      panelRefs.current.skills = node;
+    },
     expertAgents,
     activeAgentId,
-    activateAgent,
-    loadAgentWorkspace,
-    latestAgentSession,
+    agentSummaryById,
+    config,
+    copySkillSnippet,
+    launchAgentChat,
+    showToast,
+    formatDate
+  };
+  const analyticsSectionProps = {
+    sectionId: SECTION_IDS.analytics,
+    isActive: view === "analytics",
+    setPanelRef: (node) => {
+      panelRefs.current.analytics = node;
+    },
+    stats,
+    usageTrend,
+    usageTrendSummary,
+    hotItems,
+    distributionPanels,
+    pendingReviewItems,
+    importedItems,
+    expertAgents,
+    agentSummaryById,
+    statusLabel,
     formatDate,
-    suggestedQuestions,
-    recentAgentQuestions,
-    askQuestion,
-    latestAnswerSources,
-    latestInsight,
-    latestInsightSaved,
-    saveInsight,
-    currentAgentInsights
+    openKnowledgeItem: populateEditor,
+    missQuestions
+  };
+  const settingsSectionProps = {
+    sectionId: SECTION_IDS.settings,
+    isActive: view === "settings",
+    setPanelRef: (node) => {
+      panelRefs.current.settings = node;
+    },
+    config,
+    stats,
+    expertAgents
   };
 
   return (
-    <div className="app-shell">
-      <div className="ambient ambient-left" />
-      <div className="ambient ambient-right" />
-
-      <aside className="sidebar">
-        <div className="brand">
-          <div>
-            <p className="eyebrow">AI Knowledge Hub</p>
-            <h1>知识库管理平台</h1>
-          </div>
-        </div>
-
-        <nav className="nav">
-          {[
-            ["dashboard", "总览看板"],
-            ["knowledge", "知识管理"],
-            ["import", "文档导入"],
-            ["agent", "专家 Agent"]
-          ].map(([key, label]) => (
-            <Link
-              key={key}
-              href={buildViewUrl(key)}
-              className={`nav-link ${view === key ? "active" : ""}`}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
-
-        <div className="sidebar-card">
-          <p className="card-label">当前能力</p>
-          <p className="mode-chip">
-            {config?.enabled
-              ? `已接入 LLM · ${config.model}`
-              : "SQLite + 混合检索"}
-          </p>
-          <p className="sidebar-copy">
-            当前版本已经切换为 Next.js 全栈实现，底层使用 SQLite
-            持久化，并通过关键词检索加轻量向量检索做混合召回。
-          </p>
-        </div>
-      </aside>
-
-      <main className="main">
-        <section className="product-rail">
-          <div>
-            <p className="eyebrow">ByteDance Enterprise Console</p>
-            <h2 className="rail-title">AI 知识运营台</h2>
-            {/* <p className="rail-copy">
-              用更接近字节系企业产品的方式组织知识治理、文档生产和 Grounded Agent 消费链路。
-            </p> */}
-          </div>
-          <div className="rail-chip-group">
-            <span className="mode-chip light">
-              {config?.enabled ? "LLM 增强" : "本地检索问答"}
-            </span>
-            {/* <span className="mode-chip light">Next.js + SQLite</span> */}
-          </div>
-        </section>
-
-        {routeMode ? (
-          <section className="workspace-header">
-            <div className="workspace-copy">
-              <p className="workspace-breadcrumb">
-                AI 知识运营台 / {currentRouteHeader.title}
-              </p>
-              <p className="eyebrow">{currentRouteHeader.eyebrow}</p>
-              <h2 className="workspace-title">{currentRouteHeader.title}</h2>
-              <p className="workspace-description">
-                {currentRouteHeader.description}
-              </p>
-            </div>
-            <div className="workspace-side">
-              <div className="workspace-chip-group">
-                {currentRouteHeader.chips.map((chip) => (
-                  <span className="workspace-chip" key={chip}>
-                    {chip}
-                  </span>
-                ))}
-              </div>
-              <div className="workspace-actions">
-                {currentRouteHeader.primary.kind === "link" ? (
-                  <Link
-                    href={currentRouteHeader.primary.href}
-                    className="primary-btn"
-                  >
-                    {currentRouteHeader.primary.label}
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    className="primary-btn"
-                    onClick={currentRouteHeader.primary.onClick}
-                  >
-                    {currentRouteHeader.primary.label}
-                  </button>
-                )}
-                {currentRouteHeader.secondary.kind === "link" ? (
-                  <Link
-                    href={currentRouteHeader.secondary.href}
-                    className="ghost-btn"
-                  >
-                    {currentRouteHeader.secondary.label}
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    className="ghost-btn"
-                    onClick={currentRouteHeader.secondary.onClick}
-                  >
-                    {currentRouteHeader.secondary.label}
-                  </button>
-                )}
-              </div>
-            </div>
-          </section>
-        ) : null}
-
-        {showOverviewIntro ? (
-          <>
-            <header className="hero">
-              <div>
-                <p className="eyebrow">
-                  Knowledge Production / Governance / Consumption
-                </p>
-                <h2>
-                  把知识沉淀、审核发布与专家问答收进一个更像正式企业产品的控制台
-                </h2>
-                <p className="hero-copy">
-                  这版界面聚焦清晰信息层级、快速操作和演示说服力，适合在训练营场景里直接展示“知识如何被生产、治理和消费”。
-                </p>
-              </div>
-              <div className="hero-side">
-                <div className="hero-actions">
-                  <Link
-                    href={buildViewUrl("knowledge")}
-                    className="primary-btn"
-                  >
-                    新建知识
-                  </Link>
-                  <Link href={buildViewUrl("agent")} className="ghost-btn">
-                    打开问答端
-                  </Link>
-                </div>
-                <div className="hero-metrics">
-                  {heroMetrics.map(([label, value]) => (
-                    <article className="hero-metric-card" key={label}>
-                      <p className="card-label">{label}</p>
-                      <strong>{value}</strong>
-                    </article>
-                  ))}
-                </div>
-              </div>
-            </header>
-
-            <section className="module-grid">
-              {moduleCards.map((item) => (
-                <Link
-                  key={item.key}
-                  href={buildViewUrl(item.key)}
-                  className={`module-card ${view === item.key ? "active" : ""}`}
-                >
-                  <p className="eyebrow">{item.eyebrow}</p>
-                  <h3>{item.title}</h3>
-                  <p className="module-stat">{item.stat}</p>
-                  <p className="module-hint">{item.hint}</p>
-                </Link>
-              ))}
-            </section>
-
-            <p className="module-grid-note">
-              点击上方模块卡片即可进入对应模块页面。
-            </p>
-          </>
-        ) : null}
-
-        {shouldRenderSection("dashboard") ? (
-          <section
-            id={SECTION_IDS.dashboard}
-            ref={(node) => {
-              panelRefs.current.dashboard = node;
-            }}
-            className={`panel ${view === "dashboard" ? "active" : ""}`}
-          >
-            <div className="section-heading">
+    <KnowledgeHubShell
+      view={view}
+      routeMode={routeMode}
+      sidebarCollapsed={sidebarCollapsed}
+      sidebarResizing={sidebarResizing}
+      sidebarWidth={sidebarWidth}
+      toggleSidebar={toggleSidebar}
+      globalSearch={globalSearch}
+      setGlobalSearch={setGlobalSearch}
+      submitGlobalSearch={submitGlobalSearch}
+      navGroups={navGroups}
+      focusSidebarSearch={focusSidebarSearch}
+      openView={openView}
+      currentRouteHeader={currentRouteHeader}
+      useDocsChrome={useDocsChrome}
+      showOverviewIntro={showOverviewIntro}
+      heroMetrics={heroMetrics}
+      moduleCards={moduleCards}
+      startSidebarResize={startSidebarResize}
+      handleSidebarResizeKeyDown={handleSidebarResizeKeyDown}
+      toast={toast}
+    >
+      {shouldRenderSection("dashboard") ? (
+        <section
+          id={SECTION_IDS.dashboard}
+          ref={(node) => {
+            panelRefs.current.dashboard = node;
+          }}
+          className={`panel ${view === "dashboard" ? "active" : ""}`}
+        >
+          {/* <div className="section-heading">
               <div>
                 <p className="eyebrow">Dashboard</p>
                 <h3>平台总览</h3>
               </div>
-            </div>
+            </div> */}
 
-            <div className="stats-grid">
-              {stats
-                ? [
-                    ["总知识量", stats.total, "当前沉淀条目数"],
-                    ["可用知识", stats.available, "可直接参与问答消费"],
-                    ["草稿知识", stats.draft, "等待进一步完善或审核"],
-                    ["待审核", stats.pending_review, "进入治理流程的知识"],
-                    ["导入条目", stats.imported, "来自文档导入的知识"],
-                    ["知识分类", stats.categories, "当前分类覆盖数量"],
-                    ["累计使用", stats.total_usage, "问答、查看等累计次数"]
-                  ].map(([label, value, caption]) => (
-                    <article key={label} className="stat-card">
-                      <p className="card-label">{label}</p>
-                      <p className="stat-value">{value}</p>
-                      <p className="stat-caption">{caption}</p>
-                    </article>
-                  ))
-                : null}
-            </div>
+          <div className="dashboard-summary-grid">
+            {[
+              ["知识总数", stats?.total ?? 0],
+              ["可用知识", stats?.available ?? 0],
+              ["Agent 数量", stats?.agent_count ?? expertAgents.length],
+              ["今日问答数", stats?.today_chat ?? 0]
+            ].map(([label, value, caption]) => (
+              <article key={label} className="surface-card dashboard-kpi-card">
+                <p className="card-label">{label}</p>
+                <strong>{value}</strong>
+                <p className="recent-meta">{caption}</p>
+              </article>
+            ))}
+          </div>
 
-            <div className="two-column">
-              <article className="surface-card">
-                <div className="card-head">
-                  <div>
-                    <p className="card-label">知识热度</p>
-                    <h4>高频使用条目</h4>
-                  </div>
+          <div className="two-column">
+            <article className="surface-card">
+              <div className="card-head">
+                <div>
+                  {/* <p className="card-label">Recent Knowledge</p> */}
+                  <h4>最近更新知识</h4>
                 </div>
-                <div className="bar-list">
-                  {hotItems.length ? (
-                    hotItems.map((item) => {
-                      const maxValue = Math.max(
-                        ...hotItems.map((entry) => entry.usage_count || 0),
-                        1
-                      );
-                      const width = Math.max(
-                        ((item.usage_count || 0) / maxValue) * 100,
-                        10
-                      );
-                      return (
-                        <div className="bar-row" key={item.id}>
+              </div>
+              <div className="recent-list">
+                {recentItems.length ? (
+                  recentItems.slice(0, 5).map((item) => (
+                    <div className="recent-item" key={item.id}>
+                      <p>
+                        <strong>{item.title}</strong>
+                      </p>
+                      <p className="recent-meta">
+                        {item.summary || "暂无摘要"}
+                      </p>
+                      <p className="recent-meta">
+                        {item.category || "未分类"} · {statusLabel(item.status)}{" "}
+                        · 更新于 {formatDate(item.updated_at)}
+                      </p>
+                    </div>
+                  ))
+                ) : (
+                  <EmptyState
+                    eyebrow="Recent Knowledge"
+                    title="最近还没有更新记录"
+                    copy="新建知识、文档入库或对话沉淀后，这里会优先出现最近更新的内容。"
+                    hint="Recent knowledge will appear here"
+                  />
+                )}
+              </div>
+            </article>
+
+            <article className="surface-card">
+              <div className="card-head">
+                <div>
+                  {/* <p className="card-label">Top Knowledge</p> */}
+                  <h4>热门知识 Top 5</h4>
+                </div>
+                <span className="score-pill">
+                  累计 {hotItemsSummary.totalUsage}
+                </span>
+              </div>
+              <div className="bar-list enhanced">
+                {hotItems.length ? (
+                  hotItems.slice(0, 5).map((item, index) => {
+                    const maxValue = Math.max(
+                      ...hotItems.map((entry) =>
+                        Number(entry.usage_count || 0)
+                      ),
+                      1
+                    );
+                    const width = Math.max(
+                      (Number(item.usage_count || 0) / maxValue) * 100,
+                      10
+                    );
+                    return (
+                      <div className="bar-row" key={item.id}>
+                        <span className="bar-rank">
+                          {String(index + 1).padStart(2, "0")}
+                        </span>
+                        <div className="bar-copy">
+                          <span className="bar-title">{item.title}</span>
+                          <span className="bar-subtext">
+                            {item.category || "未分类"} ·{" "}
+                            {statusLabel(item.status)}
+                          </span>
+                        </div>
+                        <div className="bar-data">
                           <div className="bar-meta">
-                            <span>{item.title}</span>
+                            <span className="bar-count-label">heat</span>
                             <strong>{item.usage_count || 0}</strong>
                           </div>
                           <div className="bar-track">
                             <div
                               className="bar-fill"
-                              style={{ width: `${width}%` }}
+                              style={{ "--bar-width": `${width}%` }}
                             />
                           </div>
                         </div>
-                      );
-                    })
-                  ) : (
-                    <div className="preview-empty">
-                      还没有热度数据，先去浏览条目或发起问答吧。
-                    </div>
-                  )}
-                </div>
-              </article>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <EmptyState
+                    eyebrow="Top Knowledge"
+                    title="还没有形成热点"
+                    copy="当 Agent 使用和知识浏览逐步增加后，这里会自动形成热门知识排行。"
+                    hint="Heat ranking will appear here"
+                  />
+                )}
+              </div>
+            </article>
+          </div>
 
+          <div className="two-column">
+            <article className="surface-card">
+              <div className="card-head">
+                <div>
+                  {/* <p className="card-label">Review Queue</p> */}
+                  <h4>待审核知识</h4>
+                </div>
+                <span className="score-pill">
+                  {pendingReviewItems.length} 条
+                </span>
+              </div>
+              <div className="queue-list">
+                {pendingReviewItems.length ? (
+                  pendingReviewItems.slice(0, 5).map((item) => (
+                    <div className="queue-item" key={item.id}>
+                      <div>
+                        <p>
+                          <strong>{item.title}</strong>
+                        </p>
+                        <p className="recent-meta">
+                          {item.category || "未分类"} · 负责人{" "}
+                          {item.owner || "待补充"} ·{" "}
+                          {formatDate(item.updated_at)}
+                        </p>
+                      </div>
+                      <div className="queue-actions">
+                        <span className="status-badge review-badge review-pending">
+                          待审核
+                        </span>
+                        <button
+                          type="button"
+                          className="mini-btn"
+                          onClick={() => populateEditor(item)}
+                        >
+                          去处理
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <EmptyState
+                    eyebrow="Review Queue"
+                    title="当前没有待审核知识"
+                    copy="新的草稿提交审核后会自动进入这里，方便统一处理。"
+                    hint="No pending review knowledge"
+                  />
+                )}
+              </div>
+            </article>
+
+            <article className="surface-card">
+              <div className="card-head">
+                <div>
+                  {/* <p className="card-label">Miss Questions</p> */}
+                  <h4>无命中问题</h4>
+                </div>
+                <span className="score-pill">{missQuestions.length} 条</span>
+              </div>
+              <div className="dashboard-question-list">
+                {missQuestions.length ? (
+                  missQuestions.map((question) => (
+                    <button
+                      key={question}
+                      type="button"
+                      className="dashboard-question-item"
+                      onClick={() =>
+                        askQuestion(question).catch((error) =>
+                          showToast(error.message)
+                        )
+                      }
+                    >
+                      {question}
+                    </button>
+                  ))
+                ) : (
+                  <EmptyState
+                    eyebrow="Miss Questions"
+                    title="当前没有无命中问题"
+                    copy="当用户提出知识库暂时覆盖不到的问题时，这里会自动记录下来，方便补库。"
+                    hint="No missed questions at the moment"
+                  />
+                )}
+              </div>
+            </article>
+          </div>
+
+          <div className="two-column">
+            <article className="surface-card">
+              <div className="card-head">
+                <div>
+                  {/* <p className="card-label">AI Suggestion</p> */}
+                  <h4>AI 建议</h4>
+                </div>
+              </div>
+              <div className="bullet-list">
+                {staleKnowledgeCount ? (
+                  <p>
+                    发现 {staleKnowledgeCount} 条知识超过 30
+                    天未更新，建议优先回看摘要、标签和负责人字段。
+                  </p>
+                ) : (
+                  <p>当前没有长期未更新知识，治理状态较稳定。</p>
+                )}
+                {Number(stats?.insight_drafts ?? 0) ? (
+                  <p>
+                    发现 {stats?.insight_drafts ?? 0}
+                    条对话洞察已沉淀为草稿，建议转入正式知识治理流程。
+                  </p>
+                ) : (
+                  <p>当前没有新的对话草稿待接管，知识闭环状态正常。</p>
+                )}
+                {missQuestions.length ? (
+                  <p>
+                    发现 {missQuestions.length}
+                    条无命中问题，建议优先补充 FAQ 或制度切片。
+                  </p>
+                ) : (
+                  <p>问答命中表现正常，暂未发现明显的知识盲区。</p>
+                )}
+              </div>
+            </article>
+
+            <div className="stack-column">
               <article className="surface-card">
                 <div className="card-head">
                   <div>
-                    <p className="card-label">使用趋势</p>
-                    <h4>最近 7 天交互量</h4>
+                    {/* <p className="card-label">Recent Imports</p> */}
+                    <h4>最近导入文档</h4>
                   </div>
                 </div>
-                <div className="trend-grid">
-                  {usageTrend.length ? (
-                    usageTrend.map((item) => {
-                      const maxValue = Math.max(
-                        ...usageTrend.map((entry) => entry.count || 0),
-                        1
-                      );
-                      const height = Math.max(
-                        ((item.count || 0) / maxValue) * 100,
-                        8
-                      );
-                      return (
-                        <div className="trend-bar" key={item.day}>
-                          <span className="trend-value">{item.count || 0}</span>
-                          <div
-                            className="trend-column"
-                            style={{ height: `${height}%` }}
-                          />
-                          <span className="trend-label">
-                            {item.day.slice(5)}
-                          </span>
-                        </div>
-                      );
-                    })
-                  ) : (
-                    <div className="preview-empty">暂无趋势数据。</div>
-                  )}
-                </div>
-              </article>
-            </div>
-
-            <div className="two-column">
-              <article className="surface-card">
-                <div className="card-head">
-                  <div>
-                    <p className="card-label">分布情况</p>
-                    <h4>知识分类与来源</h4>
-                  </div>
-                </div>
-                <div className="distribution-wrap">
-                  <div>
-                    <p className="mini-title">分类分布</p>
-                    <div className="chip-cloud">
-                      {categoryDistribution.map((item) => (
-                        <span className="chip" key={item.label}>
-                          <span>{item.label}</span>
-                          <strong>{item.count}</strong>
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <p className="mini-title">来源分布</p>
-                    <div className="chip-cloud">
-                      {sourceDistribution.map((item) => (
-                        <span className="chip" key={item.label}>
-                          <span>{item.label}</span>
-                          <strong>{item.count}</strong>
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <p className="mini-title">热门标签</p>
-                    <div className="chip-cloud">
-                      {topTags.map((item) => (
-                        <span className="chip" key={item.label}>
-                          <span>{item.label}</span>
-                          <strong>{item.count}</strong>
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </article>
-
-              <div className="stack-column">
-                <article className="surface-card">
-                  <div className="card-head">
-                    <div>
-                      <p className="card-label">最近更新</p>
-                      <h4>最新知识条目</h4>
-                    </div>
-                  </div>
-                  <div className="recent-list">
-                    {recentItems.map((item) => (
+                <div className="recent-list">
+                  {importedItems.length ? (
+                    importedItems.slice(0, 3).map((item) => (
                       <div className="recent-item" key={item.id}>
                         <p>
                           <strong>{item.title}</strong>
                         </p>
                         <p className="recent-meta">
-                          {item.summary || "暂无摘要"}
-                        </p>
-                        <p className="recent-meta">
-                          {item.category} · {statusLabel(item.status)} ·{" "}
-                          {reviewStatusLabel(item.review_status)} · 更新于{" "}
+                          {item.source_name || "文档导入"} ·{" "}
                           {formatDate(item.updated_at)}
                         </p>
                       </div>
-                    ))}
-                  </div>
-                </article>
+                    ))
+                  ) : (
+                    <EmptyState
+                      eyebrow="Recent Imports"
+                      title="最近没有新的导入文档"
+                      copy="去文档导入页上传一份 PDF、Word 或图片后，这里会立即展示最近导入记录。"
+                      hint="Import records will appear here"
+                    />
+                  )}
+                </div>
+              </article>
 
-                <article className="surface-card">
-                  <div className="card-head">
-                    <div>
-                      <p className="card-label">Review Queue</p>
-                      <h4>待审核队列</h4>
-                    </div>
+              <article className="surface-card">
+                <div className="card-head">
+                  <div>
+                    {/* <p className="card-label">Recent Agents</p> */}
+                    <h4>最近创建的 Agent</h4>
                   </div>
-                  <div className="queue-list">
-                    {pendingReviewItems.length ? (
-                      pendingReviewItems.map((item) => (
-                        <div className="queue-item" key={item.id}>
-                          <div>
-                            <p>
-                              <strong>{item.title}</strong>
-                            </p>
-                            <p className="recent-meta">
-                              {item.category} · 负责人 {item.owner || "待补充"}{" "}
-                              · 更新于 {formatDate(item.updated_at)}
-                            </p>
-                          </div>
-                          <div className="queue-actions">
-                            <span className="status-badge review-badge review-pending">
-                              待审核
-                            </span>
-                            <button
-                              type="button"
-                              className="mini-btn"
-                              onClick={() => {
-                                populateEditor(item);
-                              }}
-                            >
-                              去处理
-                            </button>
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="preview-empty">
-                        当前没有待审核条目，治理队列很干净。
+                </div>
+                <div className="recent-list">
+                  {expertAgents.length ? (
+                    expertAgents.slice(0, 3).map((agent) => (
+                      <div className="recent-item" key={agent.id}>
+                        <p>
+                          <strong>{agent.name}</strong>
+                        </p>
+                        <p className="recent-meta">
+                          {agent.scope_category || "全局知识库"} · 覆盖{" "}
+                          {agent.source_count} 条知识
+                        </p>
+                        <p className="recent-meta">
+                          更新于 {formatDate(agent.updated_at)}
+                        </p>
                       </div>
-                    )}
-                  </div>
-                </article>
-              </div>
+                    ))
+                  ) : (
+                    <EmptyState
+                      eyebrow="Recent Agents"
+                      title="还没有创建 Agent"
+                      copy="创建专家 Agent 后，这里会优先展示最近新增的问答角色。"
+                      hint="Recent expert agents will appear here"
+                    />
+                  )}
+                </div>
+              </article>
             </div>
-          </section>
-        ) : null}
+          </div>
+        </section>
+      ) : null}
 
-        {shouldRenderSection("knowledge") ? (
-          <Suspense
-            fallback={
-              <SectionFallback
-                title="Knowledge Ops"
-                copy="正在按需加载知识治理工作台，先优先保障当前首屏。"
-              />
-            }
-          >
-            <KnowledgeSection {...knowledgeSectionProps} />
-          </Suspense>
-        ) : null}
+      {shouldRenderSection("knowledge") ? (
+        <Suspense
+          fallback={
+            <SectionFallback
+              title="Knowledge Ops"
+              copy="正在按需加载知识治理工作台，先优先保障当前首屏。"
+            />
+          }
+        >
+          <KnowledgeSection {...knowledgeSectionProps} />
+        </Suspense>
+      ) : null}
 
-        {shouldRenderSection("import") ? (
-          <Suspense
-            fallback={
-              <SectionFallback
-                title="Knowledge Production"
-                copy="正在按需加载导入流水线，避免在非导入场景提前下载 OCR 与预览相关界面。"
-              />
-            }
-          >
-            <ImportSection {...importSectionProps} />
-          </Suspense>
-        ) : null}
+      {shouldRenderSection("editor") ? (
+        <Suspense
+          fallback={
+            <SectionFallback
+              title="Knowledge Studio"
+              copy="正在加载独立知识编辑页，准备好基础信息、正文内容和 AI 辅助面板。"
+            />
+          }
+        >
+          <KnowledgeEditorSection {...editorSectionProps} />
+        </Suspense>
+      ) : null}
 
-        {shouldRenderSection("agent") ? (
-          <Suspense
-            fallback={
-              <SectionFallback
-                title="Knowledge Consumption"
-                copy="正在按需加载专家 Agent 工作台，把问答与证据面板拆出主包。"
-              />
-            }
-          >
-            <AgentSection {...agentSectionProps} />
-          </Suspense>
-        ) : null}
-      </main>
+      {shouldRenderSection("import") ? (
+        <Suspense
+          fallback={
+            <SectionFallback
+              title="Import Workspace"
+              copy="正在加载导入工作台，准备好文件上传、文本提炼和预览面板。"
+            />
+          }
+        >
+          <ImportSection {...importSectionProps} />
+        </Suspense>
+      ) : null}
 
-      {toast ? <div className="toast">{toast}</div> : null}
-    </div>
+      {shouldRenderSection("agents") ? (
+        <Suspense
+          fallback={
+            <SectionFallback
+              title="Agent Center"
+              copy="正在加载专家 Agent 管理页，准备配置表单和 Agent 列表。"
+            />
+          }
+        >
+          <AgentManagementSection {...agentManagementSectionProps} />
+        </Suspense>
+      ) : null}
+
+      {shouldRenderSection("chat") ? (
+        <Suspense
+          fallback={
+            <SectionFallback
+              title="Chat Workbench"
+              copy="正在加载对话测试台，把会话、聊天和引用来源拆成独立工作区。"
+            />
+          }
+        >
+          <ChatWorkbenchSection {...chatWorkbenchSectionProps} />
+        </Suspense>
+      ) : null}
+
+      {shouldRenderSection("skills") ? (
+        <Suspense
+          fallback={
+            <SectionFallback
+              title="Skill Management"
+              copy="正在加载 Skill 管理页，准备展示 Agent 复用方式和调用示例。"
+            />
+          }
+        >
+          <SkillManagementSection {...skillManagementSectionProps} />
+        </Suspense>
+      ) : null}
+
+      {shouldRenderSection("analytics") ? (
+        <Suspense
+          fallback={
+            <SectionFallback
+              title="Analytics"
+              copy="正在加载数据分析页，准备热度趋势、分布统计和治理待办。"
+            />
+          }
+        >
+          <AnalyticsSection {...analyticsSectionProps} />
+        </Suspense>
+      ) : null}
+
+      {shouldRenderSection("settings") ? (
+        <Suspense
+          fallback={
+            <SectionFallback
+              title="System Settings"
+              copy="正在加载系统设置与运行信息，准备展示导入格式和接口能力。"
+            />
+          }
+        >
+          <SettingsSection {...settingsSectionProps} />
+        </Suspense>
+      ) : null}
+    </KnowledgeHubShell>
   );
 }

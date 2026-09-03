@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { agentPayloadSchema } from "../../../lib/api-schemas";
 import {
   generateExpertAgent,
   listAgentInsights,
@@ -30,13 +31,14 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const payload = await request.json().catch(() => ({}));
+    const payload = agentPayloadSchema.parse(
+      await request.json().catch(() => ({}))
+    );
     const agent = await generateExpertAgent(payload || {});
     return NextResponse.json({ ok: true, agent }, { status: 201 });
   } catch (error) {
-    return NextResponse.json(
-      { ok: false, error: error.message || "生成专家 Agent 失败" },
-      { status: 400 }
-    );
+    const message =
+      error instanceof Error ? error.message : "生成专家 Agent 失败";
+    return NextResponse.json({ ok: false, error: message }, { status: 400 });
   }
 }

@@ -1,19 +1,39 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { knowledgeImportSchema } from "../../../../lib/api-schemas";
 import {
   createKnowledge,
   importKnowledgePreview
 } from "../../../../lib/knowledge-service";
+import { startServerJob } from "../../../../lib/server/job-queue";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
-    const payload = await request.json();
-    if (!payload.file_name || !payload.encoded_content) {
+    const payload = knowledgeImportSchema.parse(await request.json());
+
+    if (payload.async) {
+      const job = startServerJob("knowledge-import", async () => {
+        const preview = await importKnowledgePreview(
+          payload.file_name,
+          payload.encoded_content
+        );
+        if (!payload.commit) {
+          return { preview, item: null };
+        }
+
+        const item = await createKnowledge(preview);
+        return { preview, item };
+      });
+
       return NextResponse.json(
-        { ok: false, error: "导入文件名和内容不能为空" },
-        { status: 400 }
+        {
+          ok: true,
+          async: true,
+          job
+        },
+        { status: 202 }
       );
     }
 
@@ -28,9 +48,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ ok: true, preview });
   } catch (error) {
-    return NextResponse.json(
-      { ok: false, error: error.message || "导入失败" },
-      { status: 400 }
-    );
+    const message = error instanceof Error ? error.message : "导入失败";
+    return NextResponse.json({ ok: false, error: message }, { status: 400 });
   }
 }

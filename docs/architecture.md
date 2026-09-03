@@ -15,6 +15,8 @@ Next.js App Router
   ├── 页面层（Dashboard / 管理 / 导入 / Agent）
   ├── API 层（Route Handlers）
   ├── 领域逻辑层（knowledge-service）
+  ├── 数据访问层（sqlite-repository）
+  ├── 后台任务层（job-queue）
   └── 数据层（knowledge.db）
 ```
 
@@ -27,19 +29,28 @@ Next.js App Router
 - [page.tsx](/Users/xiongyi/ByteDance/ai-knowledge-hub/app/page.tsx)
 - [knowledge-hub.tsx](/Users/xiongyi/ByteDance/ai-knowledge-hub/components/knowledge-hub.tsx)
 
-包含四个视图：
+包含八个核心视图：
 
 - `总览看板`
 - `知识管理`
+- `知识编辑`
 - `文档导入`
-- `专家 Agent`
+- `Agent 管理`
+- `对话测试`
+- `数据分析`
+- `系统设置`
 
 路由层拆分为：
 
 - `/dashboard`
 - `/knowledge`
+- `/editor`
 - `/import`
-- `/agent`
+- `/agents`
+- `/chat`
+- `/skills`
+- `/analytics`
+- `/settings`
 
 ### 3.2 API 层
 
@@ -58,6 +69,7 @@ Next.js App Router
 核心逻辑集中在：
 
 - [knowledge-service.ts](/Users/xiongyi/ByteDance/ai-knowledge-hub/lib/knowledge-service.ts)
+- [sqlite-repository.ts](/Users/xiongyi/ByteDance/ai-knowledge-hub/lib/server/sqlite-repository.ts)
 
 负责：
 
@@ -71,6 +83,15 @@ Next.js App Router
 - 问答编排
 - 使用热度统计
 - 对话沉淀
+
+其中：
+
+- `knowledge-service`
+  负责领域编排与规则策略
+- `sqlite-repository`
+  负责 Node 进程内 SQLite 访问与文件持久化
+- `job-queue`
+  负责导入类重任务的异步执行状态
 
 ### 3.4 数据层
 
@@ -86,6 +107,8 @@ Next.js App Router
   - 使用日志
 
 这样能满足本地演示、持久化和热度统计；后续也容易继续升级到 PostgreSQL。
+
+当前版本不再依赖系统 `sqlite3` 命令，而是通过 Node 进程内 `SQL.js` 访问数据库文件，减少了不同机器上的环境差异。
 
 其中 `knowledge` 表额外包含：
 
@@ -114,6 +137,8 @@ Next.js App Router
 - `.docx` 结构化文本抽取
 - `.pdf` 文本层抽取，必要时回退页级 OCR
 - `png/jpg/jpeg/webp/heic` 图片 OCR
+
+对于 OCR / PDF 这类更重的导入流程，接口层已经支持异步 job 模式，避免把重任务完全塞在一次同步请求里。
 
 ### 4.2 知识管理
 

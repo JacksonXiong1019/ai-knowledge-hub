@@ -1,68 +1,112 @@
 # AI Knowledge Hub
 
-一个基于 `Next.js App Router` 与 `SQLite` 的企业知识库管理平台 Demo，覆盖知识的生产、治理、消费和沉淀闭环。
+一个基于 `Next.js App Router`、`TypeScript`、`Semi UI` 和 `SQLite` 的企业知识库管理平台。
 
-可以本地直接运行、可离线演示、也可按需接入真实 LLM 的全栈样例
+这是一个可本地直接运行、可离线演示、也可按需接入真实 LLM 的全栈样例。当前版本已经从“知识录入 + 问答”的单页样例演进成多工作区知识运营台，支持知识生产、审核治理、文档导入、专家 Agent 配置、类 ChatGPT 对话测试、Skill 复用、数据分析和系统能力展示。
 
-## 项目亮点
+## 这版解决什么问题
 
-- 离线可跑：不配置外部模型也能完成检索、问答、导入和管理演示
-- 闭环完整：支持知识录入、文档导入、审核发布、问答消费、对话沉淀
-- 结果可追溯：问答返回引用来源，使用行为会记录到热度与趋势统计
-- 工程感足够：有 API、版本历史、审核流、测试和持久化数据库
+- 把制度、SOP、FAQ、会议纪要、图片截图等内容沉淀成可管理的知识条目
+- 让知识不只“存进去”，还能被搜索、审核、追踪热度、参与问答
+- 把专家 Agent 从“单次问答”升级成“可配置、可复用、可沉淀”的知识能力
+- 在答辩或演示场景下，提供更完整的页面分工、接口能力和分析视图
 
-## 功能概览
+## 核心能力
 
-| 模块     | 当前能力                                          |
-| -------- | ------------------------------------------------- |
-| 知识生产 | 手动新建、编辑、复制草稿、粘贴文本提炼、文件导入  |
-| 自动提炼 | 自动生成标题、摘要、标签、分类、质量分数          |
-| 知识治理 | CRUD、状态管理、审核流、负责人/审核人、版本历史   |
-| 检索能力 | 关键词检索 + 本地轻量向量检索混合排序             |
-| 知识消费 | 专家 Agent 问答、`/api/skill/query` 复用接口      |
-| 运营分析 | 总量、待审核、导入量、热度榜、趋势、标签/分类分布 |
-| 对话沉淀 | Agent 问答后自动生成草稿知识，形成知识回流        |
+### 1. 知识生产与治理
 
-## 页面与路由
+- 手动新建、编辑、复制草稿、删除知识条目
+- 自动提炼标题、摘要、标签、分类和质量分数
+- 审核流：`draft / available / unavailable` + `pending / approved / rejected`
+- 版本历史：创建、编辑、提交审核、通过、驳回都会保留轨迹
+- 命中热度统计：记录查看、搜索、问答使用行为
 
-应用首页会自动跳转到 `/dashboard`。
+### 2. 文档导入与多模态解析
 
-| 路由         | 说明                                            |
-| ------------ | ----------------------------------------------- |
-| `/dashboard` | 总览看板，查看治理指标、热度、趋势和待审核队列  |
-| `/knowledge` | 知识管理，支持筛选、编辑、审核、版本追踪        |
-| `/import`    | 文档导入，支持上传文件或粘贴文本后生成预览      |
-| `/agent`     | 专家 Agent 工作区，支持问答、会话记录和自动沉淀 |
+- 支持上传 `.docx`、`.pdf`、`.txt`、`.md`、`.csv`、`.json`
+- 支持图片 OCR：`.png`、`.jpg`、`.jpeg`、`.webp`、`.heic`
+- PDF 优先走文本提取，文本不足时自动回退到页级 OCR
+- 粘贴长文本也可以直接生成预览并入库
+- 导入预览会返回 `ingest_meta`，包含提取策略、是否使用 OCR、页数等信息
+
+### 3. 专家 Agent 与对话消费
+
+- 基于知识库一键生成专家 Agent
+- 可为 Agent 配置：
+  - 名称、描述
+  - 绑定知识库分类
+  - 模型名、温度
+  - 系统提示词
+  - 是否返回引用来源
+  - 是否自动沉淀新知识
+- 问答支持最近会话上下文延续
+- 对话区采用类 ChatGPT 工作台布局，支持引用来源跳转到知识编辑页
+- 浏览器支持时可使用语音转文字输入
+
+### 4. Skill 复用与数据分析
+
+- 通过 `POST /api/skill/query` 将专家 Agent 暴露为可复用 Skill
+- 自动统计热门知识、7 日趋势、分类/来源/标签分布
+- 记录无命中问题列表，反推该补哪些 FAQ 或制度切片
+- 展示最近导入文档、待审核队列和 Agent 活跃度
+
+## 页面地图
+
+首页会自动跳转到 `/dashboard`。
+
+| 路由         | 作用                                               |
+| ------------ | -------------------------------------------------- |
+| `/dashboard` | 总览看板，展示关键指标、热点、待办和最近动态       |
+| `/knowledge` | 知识列表页，负责搜索、筛选、治理动作和热度查看     |
+| `/editor`    | 独立知识编辑工作台，维护正文、摘要、标签、审核信息 |
+| `/import`    | 导入工作区，处理文件上传、OCR 解析和文本提炼       |
+| `/agents`    | Agent 管理中心，创建与配置专家 Agent               |
+| `/chat`      | 对话测试工作台，验证问答、引用来源和自动沉淀       |
+| `/skills`    | Skill 管理页，展示专家 Agent 的复用方式与调用示例  |
+| `/analytics` | 数据分析页，查看趋势、排行、导入记录和治理待办     |
+| `/settings`  | 系统设置页，展示运行模式、支持格式和开放接口       |
+| `/agent`     | 旧地址兼容路由，自动重定向到 `/agents`             |
+
+## 典型工作流
+
+1. 在 `/import` 上传 Word、PDF、图片或粘贴文本，生成知识预览。
+2. 在 `/editor` 或 `/knowledge` 补充摘要、标签、负责人，并进入审核流。
+3. 在 `/agents` 创建一个绑定知识范围的专家 Agent，配置提示词与引用策略。
+4. 在 `/chat` 发起问题，查看回答、引用来源和自动沉淀出的草稿知识。
+5. 在 `/skills` 复制 Skill 接口示例，展示平台能力可被其他系统复用。
+6. 在 `/analytics` 看趋势、热点、无命中问题和治理待办。
 
 ## 技术栈
 
-| 层       | 方案                                                                   |
-| -------- | ---------------------------------------------------------------------- |
-| 前端     | `Next.js 16`、`React 19`                                               |
-| 服务端   | `Next.js Route Handlers`                                               |
-| 数据存储 | `SQLite`                                                               |
-| 文档解析 | `JSZip` 解析 `.docx`，`pdf-parse + tesseract.js` 处理 `PDF / 图片 OCR` |
-| 检索     | 关键词匹配 + 本地 96 维哈希向量检索                                    |
-| AI 策略  | 默认 grounded answer，可选接入 OpenAI 兼容接口                         |
-| 测试     | `node:test`                                                            |
+| 层       | 方案                                         |
+| -------- | -------------------------------------------- |
+| 前端     | `Next.js 16`、`React 19`、`TypeScript`       |
+| UI       | `@douyinfe/semi-ui`、`@douyinfe/semi-icons`  |
+| 服务端   | `Next.js Route Handlers`                     |
+| 数据存储 | `SQLite`                                     |
+| 文档解析 | `JSZip` 解析 `.docx`                         |
+| PDF 处理 | `pdf-parse`                                  |
+| OCR      | `tesseract.js` + 中英文字库                  |
+| 检索     | 关键词匹配 + 本地 96 维哈希向量混合检索      |
+| AI 策略  | 默认 grounded answer，可选接 OpenAI 兼容接口 |
+| 测试     | `node:test` + `tsx`                          |
+| 代码质量 | `ESLint`、`Prettier`                         |
 
-## 快速开始
+## 本地启动
 
-### 1. 环境要求
+### 环境要求
 
 - `Node.js 20+`
 - `npm`
-- `sqlite3` 命令行工具，并确保它在 `PATH` 中可用
-  如果本机没有 `sqlite3`，项目虽然能安装依赖，但在运行接口和测试时会失败。以 macOS 为例，可通过 `brew install sqlite` 安装。
 
-### 2. 安装依赖
+### 安装依赖
 
 ```bash
 cd /Users/xiongyi/ByteDance/ai-knowledge-hub
 npm install
 ```
 
-### 3. 启动开发环境
+### 启动开发环境
 
 ```bash
 npm run dev
@@ -70,19 +114,51 @@ npm run dev
 
 打开 [http://127.0.0.1:3000/dashboard](http://127.0.0.1:3000/dashboard)。
 
-首次启动时，系统会自动：
-
-- 创建 `data/knowledge.db`
-- 检查并补齐表结构
-- 优先尝试从 `data/knowledge-store.json` 迁移历史数据
-- 如果没有历史数据，则写入一批内置示例知识
-
-### 4. 生产模式
+### 构建生产版本
 
 ```bash
 npm run build
 npm run start
 ```
+
+### 常用脚本
+
+```bash
+npm run dev
+npm run build
+npm run start
+npm test
+npm run lint
+npm run format:check
+```
+
+`npm test` 当前覆盖三层验证：
+
+- `knowledge-service` 领域逻辑测试
+- Route Handler 集成测试
+- “提炼 -> 入库 -> 创建 Agent -> 问答” 主链路 E2E 测试
+
+## 首次启动会发生什么
+
+服务第一次启动时会自动：
+
+- 创建 `data/knowledge.db`
+- 初始化并补齐数据库表结构
+- 优先尝试从 `data/knowledge-store.json` 迁移旧数据
+- 如果没有历史数据，则写入一批内置示例知识
+- 在首次 OCR 时把中英文识别模型复制到 `data/tessdata/`
+
+这意味着项目开箱即用，不需要额外搭建数据库或手动下载 OCR 字库。
+
+## 后端工程化改进
+
+当前版本相比早期 Demo 又补了几层正式工程能力：
+
+- 数据访问不再依赖系统 `sqlite3` 命令，而是改成 Node 进程内的 `SQL.js`
+- API 层补了 `zod` schema，核心入参会先校验再进入 service
+- 文档导入支持异步 job 模式，OCR / PDF 解析不必强耦合在单次请求里
+- 增加了 Route Handler 集成测试和主链路 E2E 测试
+- 旧 Python 版本已移入 `legacy-python/` 目录归档
 
 ## 环境变量
 
@@ -90,10 +166,10 @@ npm run start
 | --------------- | ------------------------ | ------------------- |
 | `AI_KB_DB_PATH` | 自定义 SQLite 数据库路径 | `data/knowledge.db` |
 | `AI_BASE_URL`   | OpenAI 兼容接口根地址    | 空                  |
-| `AI_API_KEY`    | 接口密钥                 | 空                  |
-| `AI_MODEL`      | 调用模型名               | `gpt-4.1-mini`      |
+| `AI_API_KEY`    | 外部模型接口密钥         | 空                  |
+| `AI_MODEL`      | 默认模型名               | `gpt-4.1-mini`      |
 
-当 `AI_BASE_URL` 和 `AI_API_KEY` 都存在时，平台会从默认的 `hybrid-retrieval` 模式切换为 `llm+grounded` 模式。
+当 `AI_BASE_URL` 和 `AI_API_KEY` 同时存在时，平台会从默认的 `hybrid-retrieval` 模式切换为 `llm+grounded` 模式。
 
 示例：
 
@@ -106,58 +182,80 @@ npm run dev
 
 说明：
 
-- `AI_BASE_URL` 建议传入以 `/v1` 结尾的兼容根路径
-- 服务端实际会请求 `${AI_BASE_URL}/chat/completions`
-- 即使外部模型不可用，系统仍会回退到基于知识库的模板化回答
+- 服务端会请求 `${AI_BASE_URL}/chat/completions`
+- 即使外部模型不可用，系统仍会回退到本地 grounded answer
 
-## 使用流程
+## 导入与解析能力
 
-### 1. 知识生产
+| 格式                          | 处理方式                             |
+| ----------------------------- | ------------------------------------ |
+| `.docx`                       | 解析 `word/document.xml` 并抽取文本  |
+| `.pdf`                        | 优先提取文本层，必要时回退到页级 OCR |
+| `.png/.jpg/.jpeg/.webp/.heic` | OCR 识别                             |
+| `.txt/.md/.csv/.json`         | 按文本解码并清洗                     |
 
-- 在 `/knowledge` 里手动创建知识条目
-- 在 `/import` 中上传 `.docx`、`.pdf`、图片、`.txt`、`.md`、`.csv`、`.json`
-- 或直接粘贴文本，让系统自动提炼标题、摘要、标签和分类
+多模态导入的预览结果会附带：
 
-### 2. 知识治理
+- `extraction_strategy`
+- `ocr_used`
+- `page_count`
+- `empty_text`
 
-- 条目支持 `available`、`draft`、`unavailable` 三种状态
-- 审核状态支持 `pending`、`approved`、`rejected`
-- 每次创建、编辑、提交审核、通过、驳回都会保留版本记录
+这让你在演示时可以明确说明当前导入结果到底来自 PDF 文本层还是 OCR。
 
-### 3. 知识消费
+## 知识编辑工作台
 
-- 在 `/agent` 中基于知识库生成专家 Agent
-- 提问后系统会检索相关知识，并返回答案与引用来源
-- 使用事件会写入热度统计和 7 天趋势
+`/editor` 不只是“填一个表单”，它更像一个轻量知识生产 Studio：
 
-### 4. 对话沉淀
+- 一键生成摘要与标签
+- 一键提炼 FAQ，并可直接写回正文
+- 一键优化正文表达
+- 一键转为可问答知识
+- 支持复制为草稿继续加工
 
-- Agent 回答后会自动生成一条草稿知识
-- 草稿会带上来源、标签和审核状态，方便后续人工确认
+这部分很适合在 README 里强调，因为它体现了这个项目已经从“知识库管理”延伸到了“知识生产辅助”。
 
-## 检索与回答机制
+## Agent 工作台
 
-默认模式下，项目不会依赖外部 LLM，而是走一条可离线演示的路径：
+`/agents` + `/chat` 组合起来，构成了完整的 Agent 生命周期：
 
-1. 对问题做关键词切分和本地向量编码
-2. 在已发布知识中执行关键词分数 + 语义分数混合排序
-3. 选出最相关的若干条知识作为证据
-4. 生成带引用的 grounded answer
-5. 记录使用日志，并在 Agent 场景中自动沉淀草稿知识
+- 在 `/agents` 里定义 Agent 角色、作用域和回答策略
+- 在 `/chat` 中验证它是否真的能基于知识库回答问题
+- 回答后自动生成草稿知识，形成对话沉淀
+- 可通过 `citations_enabled` 控制是否暴露引用
+- 可通过 `auto_extract_enabled` 控制是否自动落草稿
 
-这意味着它不是“只有前端页面的静态作业”，而是具备完整服务逻辑和数据反馈链路的 Demo。
+如果你在做课程答辩，这一块通常是最容易拉开“工程完整度”差距的部分。
+
+## 数据分析能力
+
+`/analytics` 目前会展示这些信息：
+
+- 今日问答数
+- 累计知识命中量
+- 可用知识数量
+- 已创建 Agent 数量
+- 7 日问答趋势
+- 热门知识 Top 10
+- 分类、来源、标签分布
+- 待审核与治理待办
+- 无命中问题列表
+- 最近导入文档
+- Agent 活跃概览
+
+相比早期版本，这里已经不只是“看板”，而是把知识治理和问答运营结果真正可视化了。
 
 ## API 概览
 
 ### 系统接口
 
-| 方法  | 路径             | 说明                       |
-| ----- | ---------------- | -------------------------- |
-| `GET` | `/api/health`    | 健康检查                   |
-| `GET` | `/api/config`    | 返回当前 AI 模式与模型配置 |
-| `GET` | `/api/dashboard` | 返回看板统计与分布数据     |
+| 方法  | 路径             | 说明                                     |
+| ----- | ---------------- | ---------------------------------------- |
+| `GET` | `/api/health`    | 健康检查                                 |
+| `GET` | `/api/config`    | 返回当前 AI 模式与模型配置               |
+| `GET` | `/api/dashboard` | 返回统计、分布、待审核、无命中问题等数据 |
 
-### 知识管理接口
+### 知识接口
 
 | 方法     | 路径                          | 说明                                                |
 | -------- | ----------------------------- | --------------------------------------------------- |
@@ -166,23 +264,23 @@ npm run dev
 | `GET`    | `/api/knowledge/:id`          | 获取单条知识                                        |
 | `PUT`    | `/api/knowledge/:id`          | 更新知识条目                                        |
 | `DELETE` | `/api/knowledge/:id`          | 删除知识条目                                        |
-| `POST`   | `/api/knowledge/extract`      | 基于正文提炼结构化字段                              |
-| `POST`   | `/api/knowledge/import`       | 导入文件并生成预览，可选择直接落库                  |
-| `POST`   | `/api/knowledge/:id/review`   | 提交审核、通过或驳回                                |
-| `POST`   | `/api/knowledge/:id/track`    | 记录查看、搜索或使用事件                            |
+| `POST`   | `/api/knowledge/extract`      | 从正文生成标题/摘要/标签/分类建议                   |
+| `POST`   | `/api/knowledge/import`       | 导入文件并生成预览，可选直接落库                    |
+| `POST`   | `/api/knowledge/:id/review`   | 提交审核、审核通过或驳回                            |
+| `POST`   | `/api/knowledge/:id/track`    | 记录 `view/search/chat/miss` 等事件                 |
 | `GET`    | `/api/knowledge/:id/versions` | 获取版本历史                                        |
 
-### Agent 与消费接口
+### Agent 与 Skill 接口
 
-| 方法   | 路径               | 说明                                |
-| ------ | ------------------ | ----------------------------------- |
-| `GET`  | `/api/agents`      | 获取专家 Agent、会话与自动沉淀结果  |
-| `POST` | `/api/agents`      | 基于现有知识生成专家 Agent          |
-| `POST` | `/api/chat`        | 通过专家 Agent 发起问答             |
-| `POST` | `/api/skill/query` | 给其他 Agent 复用的轻量知识问答接口 |
-| `POST` | `/api/insights`    | 手动将对话结果沉淀为知识条目        |
+| 方法   | 路径               | 说明                                            |
+| ------ | ------------------ | ----------------------------------------------- |
+| `GET`  | `/api/agents`      | 获取 Agent、会话和自动沉淀结果，可传 `agent_id` |
+| `POST` | `/api/agents`      | 创建或更新专家 Agent                            |
+| `POST` | `/api/chat`        | 发起问答，返回答案、来源、会话编号与沉淀结果    |
+| `POST` | `/api/skill/query` | 供其他 Agent 或系统复用的知识 Skill             |
+| `POST` | `/api/insights`    | 手动将洞察沉淀为知识条目                        |
 
-### 调用示例
+### Skill 调用示例
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/skill/query \
@@ -193,8 +291,20 @@ curl -X POST http://127.0.0.1:3000/api/skill/query \
   }'
 ```
 
+### Agent 创建示例
+
 ```bash
-curl "http://127.0.0.1:3000/api/knowledge?query=%E7%9F%A5%E8%AF%86%E6%B2%BB%E7%90%86&status=available"
+curl -X POST http://127.0.0.1:3000/api/agents \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "财务报销专家",
+    "category": "业务流程",
+    "description": "负责回答报销、预算、发票和审批问题",
+    "model_name": "gpt-4.1-mini",
+    "temperature": 0.2,
+    "citations_enabled": true,
+    "auto_extract_enabled": true
+  }'
 ```
 
 ## 数据存储设计
@@ -203,81 +313,104 @@ curl "http://127.0.0.1:3000/api/knowledge?query=%E7%9F%A5%E8%AF%86%E6%B2%BB%E7%9
 
 - `knowledge`：知识主表
 - `knowledge_versions`：版本快照与审核轨迹
-- `usage_events`：查看、搜索、问答使用日志
-- `expert_agents`：专家 Agent 定义
-- `agent_sessions`：Agent 会话与最近证据记录
+- `usage_events`：查看、搜索、问答和 miss 日志
+- `expert_agents`：专家 Agent 定义与配置
+- `agent_sessions`：Agent 会话和最近引用证据
 
-其中知识条目额外会保存：
+知识条目额外维护的典型字段包括：
 
-- `owner` / `reviewer` / `review_note`
+- `owner`
+- `reviewer`
+- `review_note`
 - `review_status`
 - `quality_score`
 - `embedding`
+- `media_type`
+- `attachment_url`
 
-`data/knowledge-store.json` 仅作为历史迁移来源保留，不再是主存储。
+专家 Agent 当前支持的核心字段包括：
+
+- `model_name`
+- `temperature`
+- `scope_category`
+- `system_prompt`
+- `citations_enabled`
+- `auto_extract_enabled`
 
 ## 项目结构
 
 ```text
 ai-knowledge-hub/
 ├── app/
-│   ├── agent/                     # 专家 Agent 页面
 │   ├── dashboard/                 # 总览看板
-│   ├── import/                    # 文档导入
-│   ├── knowledge/                 # 知识管理
+│   ├── knowledge/                 # 知识列表
+│   ├── editor/                    # 知识编辑工作台
+│   ├── import/                    # 导入工作区
+│   ├── agents/                    # Agent 管理中心
+│   ├── chat/                      # 对话测试工作台
+│   ├── skills/                    # Skill 管理
+│   ├── analytics/                 # 数据分析
+│   ├── settings/                  # 系统设置
+│   ├── agent/                     # 旧路由兼容，重定向到 /agents
 │   ├── api/                       # Route Handlers
-│   ├── globals.css                # 全局样式
 │   ├── layout.tsx                 # 根布局
 │   ├── not-found.tsx              # 404 页面
+│   ├── globals.css                # 全局样式
+│   ├── icon.svg                   # 应用图标
 │   └── page.tsx                   # 首页，重定向到 /dashboard
 ├── components/
-│   └── knowledge-hub.tsx          # 核心控制台组件
+│   ├── knowledge-hub.tsx          # 顶层工作台容器
+│   └── knowledge-hub-sections/    # 各工作区拆分组件
 ├── lib/
-│   ├── knowledge-service.ts       # 知识、检索、问答、审核、Agent 核心逻辑
-│   ├── knowledge-hub-bootstrap.ts # 页面启动时的服务端预取
+│   ├── knowledge-service.ts       # 知识、导入、检索、问答、Agent 核心逻辑
+│   ├── knowledge-hub-bootstrap.ts # 按视图预取页面数据
 │   └── knowledge-service.test.mjs # 核心测试
 ├── data/
-│   ├── knowledge.db               # 运行时 SQLite 数据库
-│   └── knowledge-store.json       # 历史 JSON 数据源
+│   ├── knowledge.db               # SQLite 数据库
+│   ├── knowledge-store.json       # 历史 JSON 数据源
+│   ├── tessdata/                  # OCR 语言模型缓存
+│   └── bin/                       # 预留的多模态处理目录
+├── public/
+│   └── brand-mark.svg             # 品牌图形
 ├── docs/
 │   └── architecture.md            # 架构说明
-├── legacy-static/                 # 迁移前静态实现，保留作参考
-├── next-env.d.ts                  # Next.js TypeScript 类型入口
-├── tsconfig.json                  # TypeScript 编译配置
-└── package.json
+├── legacy-static/                 # 旧静态实现参考
+├── package.json
+├── tsconfig.json
+└── next-env.d.ts
 ```
 
 ## 测试
 
 ```bash
 npm test
-npm run lint
-npm run format:check
 ```
 
-当前测试覆盖了几条关键链路：
+当前测试已经覆盖这些关键链路：
 
-- 字段提炼
-- 知识创建与检索
+- 基础字段提炼
+- PDF 导入预览元数据
+- 图片 OCR 预览元数据
+- 知识创建与混合检索
 - grounded answer 返回来源
 - 审核流与版本历史
-- PDF / 图片 OCR 导入预览元数据
 - 专家 Agent 生成、问答与自动沉淀
 
-## 已知边界
+## 当前边界
 
-- 当前更适合作为单机 Demo 或课程项目，不是直接可上线的生产系统
-- 检索采用本地轻量向量方案，便于演示，但不等价于真实 Embedding 服务
-- 图片 OCR 当前使用本地语言包，适合演示和轻量资料识别，但复杂版式与扫描件准确率仍有上限
-- 还没有权限体系、多用户协作、审计后台和外部对象存储
+- 更适合单机 Demo、课程项目和能力展示，距离生产系统还有距离
+- OCR 和 PDF 解析可以跑通演示链路，但复杂版式文档仍可能需要人工补充
+- 检索使用本地轻量哈希向量，不等价于真实 Embedding 服务
+- 暂无登录、权限、多租户、审计后台和对象存储
+- 语音输入依赖浏览器的 `SpeechRecognition`，推荐在 Chrome / Edge 中演示
 
-## 后续演进建议
+## 后续可演进方向
 
-- 将 SQLite 升级为 PostgreSQL，并补充 ORM / migration 方案
-- 将本地哈希向量检索升级为真实 Embedding + Hybrid Search
-- 增加登录、角色、审核权限与操作审计
-- 为表格、扫描件补充分块、结构化抽取与跨平台 OCR
-- 接入企业可用的 MaaS 平台，统一模型路由和成本控制
+- 将存储升级为 PostgreSQL，并引入 migration / ORM
+- 将本地向量检索升级为真实 Embedding + Hybrid Search
+- 增加用户体系、角色权限、审核台和操作审计
+- 为表格、扫描件、图片增加更稳健的多模态解析
+- 将 Agent 配置、Skill 发布和指标分析继续标准化
 
 ## 补充文档
 

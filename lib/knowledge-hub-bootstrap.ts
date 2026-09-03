@@ -7,7 +7,16 @@ import {
   listKnowledge
 } from "./knowledge-service";
 
-export type KnowledgeHubView = "dashboard" | "knowledge" | "import" | "agent";
+export type KnowledgeHubView =
+  | "dashboard"
+  | "knowledge"
+  | "editor"
+  | "import"
+  | "agents"
+  | "chat"
+  | "skills"
+  | "analytics"
+  | "settings";
 
 export type KnowledgeHubBootstrapData = {
   bootstrapped: true;
@@ -37,39 +46,50 @@ export async function getKnowledgeHubBootstrapData(
   const base = createEmptyBootstrapData();
 
   if (view === "dashboard") {
+    const initialDashboard = await buildDashboardData();
     return {
       ...base,
-      initialDashboard: await buildDashboardData()
+      initialDashboard
     };
   }
 
-  if (view === "knowledge") {
+  if (view === "analytics" || view === "settings") {
+    const initialDashboard = await buildDashboardData();
     return {
       ...base,
-      initialKnowledge: await listKnowledge()
+      initialDashboard
+    };
+  }
+
+  if (view === "knowledge" || view === "editor") {
+    const initialKnowledge = await listKnowledge();
+    return {
+      ...base,
+      initialKnowledge
     };
   }
 
   if (view === "import") {
+    return base;
+  }
+
+  if (view === "agents" || view === "skills") {
+    const initialAgents = await listExpertAgents();
     return {
       ...base,
-      initialDashboard: await buildDashboardData()
+      initialAgents
     };
   }
 
-  const [initialDashboard, initialAgents, initialAgentSessions, initialAgentInsights] =
+  const [initialAgents, initialAgentSessions, initialAgentInsights] =
     await Promise.all([
-      buildDashboardData(),
       listExpertAgents(),
       listAgentSessions(),
       listAgentInsights()
     ]);
 
   return {
-    bootstrapped: true,
-    initialDashboard,
-    initialKnowledge: [],
-    initialConfig: base.initialConfig,
+    ...base,
     initialAgents,
     initialAgentSessions,
     initialAgentInsights
