@@ -1,32 +1,15 @@
-"use client";
-
-import type {
-  AiConfig,
-  DashboardData,
-  ExpertAgent
-} from "../../lib/knowledge-types";
+import { SECTION_IDS } from "../shared/routes";
+import type { AiConfig, DashboardData } from "../../../lib/knowledge-types";
 
 export default function SettingsSection({
-  sectionId,
-  isActive,
-  setPanelRef,
   config,
-  stats,
-  expertAgents
+  stats
 }: {
-  sectionId: string;
-  isActive: boolean;
-  setPanelRef: (node: HTMLElement | null) => void;
   config: AiConfig | null;
   stats: DashboardData["stats"] | null | undefined;
-  expertAgents: ExpertAgent[];
 }) {
   return (
-    <section
-      id={sectionId}
-      ref={setPanelRef}
-      className={`panel ${isActive ? "active" : ""}`}
-    >
+    <section id={SECTION_IDS.settings} className="panel active">
       <div className="section-heading">
         <div>
           <p className="eyebrow">System Settings</p>
@@ -59,7 +42,7 @@ export default function SettingsSection({
             </div>
             <div className="info-mini-card">
               <p className="card-label">Agent 数量</p>
-              <strong>{expertAgents.length} 个</strong>
+              <strong>{stats?.agent_count ?? 0} 个</strong>
             </div>
           </div>
         </article>

@@ -1,12 +1,33 @@
-import { Suspense } from "react";
-import KnowledgeHub from "../../components/knowledge-hub";
-import { getKnowledgeHubBootstrapData } from "../../lib/knowledge-hub-bootstrap";
+import { connection } from "next/server";
+import KnowledgeHub from "../../components/knowledge-hub/shell/knowledge-hub";
+import AnalyticsSection from "../../components/knowledge-hub/platform/analytics-section";
+import { summarizeAgentSessions } from "../../components/knowledge-hub/agents/agent-summary";
+import {
+  buildDashboardData,
+  listAgentSessions,
+  listExpertAgents,
+  listKnowledge
+} from "../../lib/knowledge-service";
 
 export default async function AnalyticsPage() {
-  const props = await getKnowledgeHubBootstrapData("analytics");
+  await connection();
+  const [dashboard, agents, sessions, knowledge] = await Promise.all([
+    buildDashboardData(),
+    listExpertAgents(),
+    listAgentSessions(),
+    listKnowledge()
+  ]);
+
   return (
-    <Suspense fallback={null}>
-      <KnowledgeHub {...props} initialView="analytics" routeMode />
-    </Suspense>
+    <KnowledgeHub view="analytics">
+      <AnalyticsSection
+        dashboard={dashboard}
+        expertAgents={agents}
+        agentSummaryById={summarizeAgentSessions(sessions)}
+        importedItems={knowledge
+          .filter((item) => item.source_type === "document")
+          .slice(0, 5)}
+      />
+    </KnowledgeHub>
   );
 }

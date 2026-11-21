@@ -3,8 +3,10 @@ import {
   buildSummary,
   uniquePreserveOrder
 } from "./knowledge-service-text";
+import type { AiConfig } from "./knowledge-types";
+import { readServerSentEvents } from "./server-sent-events";
 
-export function getAiConfig() {
+export function getAiConfig(): AiConfig {
   const baseUrl = String(process.env.AI_BASE_URL || "").trim();
   const apiKey = String(process.env.AI_API_KEY || "").trim();
   const model = String(process.env.AI_MODEL || "").trim() || "gpt-4.1-mini";
@@ -62,12 +64,16 @@ export async function callOpenAiCompatible(
     contextPrefix?: string;
     model?: string;
     temperature?: number;
+    onDelta?: (text: string) => void;
+    signal?: AbortSignal;
   } = {}
 ) {
   const config = getAiConfig();
   if (!config.enabled) return null;
 
+  let emitted = false;
   try {
+    options.signal?.throwIfAborted();
     const systemPrompt = String(
       options.systemPrompt ||
         "你必须基于知识上下文回答，并避免编造未提供的制度细节。"
@@ -88,8 +94,10 @@ export async function callOpenAiCompatible(
           "Content-Type": "application/json",
           Authorization: `Bearer ${process.env.AI_API_KEY || ""}`
         },
+        signal: options.signal,
         body: JSON.stringify({
           model: String(options.model || "").trim() || config.model,
+          ...(options.onDelta ? { stream: true } : {}),
           temperature: Number.isFinite(Number(options.temperature))
             ? Number(options.temperature)
             : 0.2,
@@ -119,9 +127,45 @@ export async function callOpenAiCompatible(
       }
     );
     if (!response.ok) return null;
+    if (
+      options.onDelta &&
+      response.headers.get("content-type")?.includes("text/event-stream")
+    ) {
+      if (!response.body) return null;
+      let answer = "";
+      let completed = false;
+      for await (const event of readServerSentEvents(
+        response.body,
+        options.signal
+      )) {
+        if (event.data === "[DONE]") {
+          completed = true;
+          break;
+        }
+        const payload = JSON.parse(event.data);
+        if (payload.error) throw new Error("模型流输出失败");
+        const choice = payload.choices?.[0];
+        const text = choice?.delta?.content;
+        if (typeof text === "string" && text) {
+          answer += text;
+          emitted = true;
+          options.onDelta(text);
+        }
+        if (choice?.finish_reason != null) completed = true;
+      }
+      if (!completed) throw new Error("模型流意外结束");
+      return answer.trim() || null;
+    }
     const result = await response.json();
-    return result?.choices?.[0]?.message?.content?.trim() || null;
+    const answer = result?.choices?.[0]?.message?.content?.trim() || null;
+    if (answer && options.onDelta) {
+      emitted = true;
+      options.onDelta(answer);
+    }
+    return answer;
   } catch {
+    options.signal?.throwIfAborted();
+    if (emitted) throw new Error("模型流中断，请重试");
     return null;
   }
 }

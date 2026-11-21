@@ -24,33 +24,18 @@ Next.js App Router
 
 ### 3.1 页面层
 
-页面采用多路由工作台布局，主入口为：
+各个 `app/*/page.tsx` 负责读取路由参数、加载该页面需要的初始数据，并组装工作台。浏览器中的交互状态由对应业务模块持有。一个功能的界面、状态逻辑和样式放在同一目录。
 
-- [page.tsx](/Users/xiongyi/ByteDance/ai-knowledge-hub/app/page.tsx)
-- [knowledge-hub.tsx](/Users/xiongyi/ByteDance/ai-knowledge-hub/components/knowledge-hub.tsx)
+| 目录（位于 `components/knowledge-hub/`） | 职责 |
+| --- | --- |
+| `shell/` | 公共导航、搜索、侧栏与消息提示 |
+| `knowledge/` | `/knowledge`、`/editor` 与 `/import`，共用审核及导入流程 |
+| `agents/` | `/agents` 和 `/skills`，共用 Agent 信息与会话统计 |
+| `chat/` | `/chat`，负责发送、会话和答案展示 |
+| `platform/` | `/dashboard`、`/analytics` 和 `/settings` |
+| `shared/` | URL、请求与展示工具，以及共用组件 |
 
-包含八个核心视图：
-
-- `总览看板`
-- `知识管理`
-- `知识编辑`
-- `文档导入`
-- `Agent 管理`
-- `对话测试`
-- `数据分析`
-- `系统设置`
-
-路由层拆分为：
-
-- `/dashboard`
-- `/knowledge`
-- `/editor`
-- `/import`
-- `/agents`
-- `/chat`
-- `/skills`
-- `/analytics`
-- `/settings`
+跨页交互通过 URL 传递上下文。例如知识列表通过 `/editor?edit=<id>` 打开条目，编辑路由读取 ID 后交给编辑模块。写操作通过现有 `/api/*` 进入服务层，响应由发起操作的模块消费。
 
 ### 3.2 API 层
 
@@ -89,7 +74,7 @@ Next.js App Router
 - `knowledge-service`
   负责领域编排与规则策略
 - `sqlite-repository`
-  负责 Node 进程内 SQLite 访问与文件持久化
+  负责 Node 进程内 SQLite 访问与文件持久化。同一进程中的页面渲染和 API 按数据库路径共用 SQLite 实例、初始化状态和写入队列。
 - `job-queue`
   负责导入类重任务的异步执行状态
 

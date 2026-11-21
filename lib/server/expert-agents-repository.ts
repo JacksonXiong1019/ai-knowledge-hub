@@ -112,6 +112,6 @@ export async function insertExpertAgentRow(record: {
   return rows[0] ?? null;
 }
 
-export async function listExpertAgentIdRows() {
-  return repositoryQueryRows("SELECT id FROM expert_agents;");
+export async function listExpertAgentActivityRows() {
+  return repositoryQueryRows("SELECT id, name, created_at FROM expert_agents;");
 }

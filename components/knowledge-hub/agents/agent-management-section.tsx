@@ -1,18 +1,15 @@
 // @ts-nocheck
 "use client";
 
+import { SECTION_IDS } from "../shared/routes";
 import { useEffect, useState } from "react";
-import EmptyState from "./empty-state";
+import EmptyState from "../shared/empty-state";
 
 export default function AgentManagementSection({
-  sectionId,
-  isActive,
-  setPanelRef,
   agentNameInputRef,
   expertAgents,
   activeAgentId,
   activeAgent,
-  startNewAgent,
   editAgent,
   saveAgentBuilder,
   resetAgentBuilder,
@@ -52,7 +49,7 @@ export default function AgentManagementSection({
 
   function openCreateBuilder() {
     setBuilderOpen(true);
-    startNewAgent();
+    resetAgentBuilder();
   }
 
   function openEditBuilder(agent) {
@@ -65,16 +62,11 @@ export default function AgentManagementSection({
   }
 
   async function submitBuilder(event) {
-    await saveAgentBuilder(event);
-    setBuilderOpen(false);
+    if (await saveAgentBuilder(event)) setBuilderOpen(false);
   }
 
   return (
-    <section
-      id={sectionId}
-      ref={setPanelRef}
-      className={`panel ${isActive ? "active" : ""}`}
-    >
+    <section id={SECTION_IDS.agents} className="panel active">
       {/* <div className="section-heading">
         <div>
           <p className="eyebrow">Agent Center</p>
@@ -152,11 +144,7 @@ export default function AgentManagementSection({
                       <button
                         type="button"
                         className="mini-btn"
-                        onClick={() =>
-                          activateAgent(String(agent.id)).catch((error) =>
-                            showToast(error.message)
-                          )
-                        }
+                        onClick={() => activateAgent(String(agent.id))}
                       >
                         设为当前 Agent
                       </button>

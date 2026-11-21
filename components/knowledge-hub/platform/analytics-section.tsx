@@ -1,41 +1,99 @@
-// @ts-nocheck
-"use client";
+import Link from "next/link";
+import type { CSSProperties } from "react";
+import { buildViewUrl, SECTION_IDS } from "../shared/routes";
+import { formatDate, statusLabel } from "../shared/client";
+import type {
+  DashboardData,
+  ExpertAgent,
+  KnowledgeItem
+} from "../../../lib/knowledge-types";
+import EmptyState from "../shared/empty-state";
 
-import EmptyState from "./empty-state";
+function buildDistributionPanels(dashboard: DashboardData) {
+  const groups = [
+    {
+      key: "category",
+      eyebrow: "Category Mix",
+      title: "分类分布",
+      subtitle: "看哪些主题正在承接更多知识沉淀",
+      items: dashboard.category_distribution,
+      hint: "Categories are distributed from current knowledge coverage"
+    },
+    {
+      key: "source",
+      eyebrow: "Source Footprint",
+      title: "来源分布",
+      subtitle: "观察知识来自人工录入、导入还是对话沉淀",
+      items: dashboard.source_distribution,
+      hint: "Source types will grow as production pipelines expand"
+    },
+    {
+      key: "tag",
+      eyebrow: "Tag Signal",
+      title: "热门标签",
+      subtitle: "识别最常被复用和关联的主题关键词",
+      items: dashboard.top_tags,
+      hint: "Tag strength will emerge after more governance and usage"
+    }
+  ];
+
+  return groups.map((group) => {
+    const total = group.items.reduce(
+      (sum, item) => sum + Number(item.count || 0),
+      0
+    );
+    const max = Math.max(
+      1,
+      ...group.items.map((item) => Number(item.count || 0))
+    );
+    const items = group.items.slice(0, 5).map((item, index) => {
+      const count = Number(item.count || 0);
+      return {
+        ...item,
+        count,
+        rank: index + 1,
+        share: total ? Math.round((count / total) * 100) : 0,
+        width: Math.max((count / max) * 100, count ? 14 : 0)
+      };
+    });
+    return { ...group, total, lead: items[0] || null, items };
+  });
+}
 
 export default function AnalyticsSection({
-  sectionId,
-  isActive,
-  setPanelRef,
-  stats,
-  usageTrend,
-  usageTrendSummary,
-  hotItems,
-  distributionPanels,
-  pendingReviewItems,
+  dashboard,
   importedItems,
   expertAgents,
-  agentSummaryById,
-  statusLabel,
-  formatDate,
-  openKnowledgeItem,
-  missQuestions
+  agentSummaryById
+}: {
+  dashboard: DashboardData;
+  importedItems: KnowledgeItem[];
+  expertAgents: ExpertAgent[];
+  agentSummaryById: Record<
+    string,
+    { questionCount: number; sessionCount: number }
+  >;
 }) {
-  const maxTrendValue = Math.max(
-    ...usageTrend.map((entry) => Number(entry.count || 0)),
-    1
+  const {
+    stats,
+    usage_trend: usageTrend,
+    hot_items: hotItems,
+    review_queue: pendingReviewItems,
+    miss_questions: missQuestions
+  } = dashboard;
+  const distributionPanels = buildDistributionPanels(dashboard);
+  const peakValue = Math.max(
+    0,
+    ...usageTrend.map((entry) => Number(entry.count || 0))
   );
+  const maxTrendValue = Math.max(peakValue, 1);
   const maxHotValue = Math.max(
     ...hotItems.map((entry) => Number(entry.usage_count || 0)),
     1
   );
 
   return (
-    <section
-      id={sectionId}
-      ref={setPanelRef}
-      className={`panel ${isActive ? "active" : ""}`}
-    >
+    <section id={SECTION_IDS.analytics} className="panel active">
       <div className="section-heading">
         <div>
           <p className="eyebrow">Analytics</p>
@@ -67,9 +125,7 @@ export default function AnalyticsSection({
             </div>
             <div className="chart-pill-list">
               <span className="chart-pill">7 Days</span>
-              <span className="chart-pill strong">
-                Peak · {usageTrendSummary.peakValue}
-              </span>
+              <span className="chart-pill strong">Peak · {peakValue}</span>
             </div>
           </div>
           {usageTrend.length ? (
@@ -81,10 +137,12 @@ export default function AnalyticsSection({
                     <div className="trend-column-wrap">
                       <div
                         className="trend-column"
-                        style={{
-                          "--trend-height": `${Math.max(((item.count || 0) / maxTrendValue) * 100, 8)}%`,
-                          animationDelay: `${index * 60}ms`
-                        }}
+                        style={
+                          {
+                            "--trend-height": `${Math.max(((item.count || 0) / maxTrendValue) * 100, 8)}%`,
+                            animationDelay: `${index * 60}ms`
+                          } as CSSProperties
+                        }
                       />
                     </div>
                     <span className="trend-label">{item.day.slice(5)}</span>
@@ -130,10 +188,12 @@ export default function AnalyticsSection({
                     <div className="bar-track">
                       <div
                         className="bar-fill"
-                        style={{
-                          "--bar-width": `${Math.max(((item.usage_count || 0) / maxHotValue) * 100, 10)}%`,
-                          animationDelay: `${index * 70}ms`
-                        }}
+                        style={
+                          {
+                            "--bar-width": `${Math.max(((item.usage_count || 0) / maxHotValue) * 100, 10)}%`,
+                            animationDelay: `${index * 70}ms`
+                          } as CSSProperties
+                        }
                       />
                     </div>
                   </div>
@@ -189,9 +249,11 @@ export default function AnalyticsSection({
                         <div className="distribution-track">
                           <div
                             className="distribution-fill"
-                            style={{
-                              "--distribution-width": `${item.width}%`
-                            }}
+                            style={
+                              {
+                                "--distribution-width": `${item.width}%`
+                              } as CSSProperties
+                            }
                           />
                         </div>
                       </div>
@@ -230,13 +292,12 @@ export default function AnalyticsSection({
                         {item.category} · 更新于 {formatDate(item.updated_at)}
                       </p>
                     </div>
-                    <button
-                      type="button"
+                    <Link
                       className="mini-btn"
-                      onClick={() => openKnowledgeItem(item)}
+                      href={buildViewUrl("editor", { edit: item.id })}
                     >
                       去处理
-                    </button>
+                    </Link>
                   </div>
                 ))
               ) : (
@@ -260,9 +321,9 @@ export default function AnalyticsSection({
             <div className="recent-list">
               {missQuestions?.length ? (
                 missQuestions.map((question) => (
-                  <div className="recent-item" key={question}>
+                  <div className="recent-item" key={question.query}>
                     <p>
-                      <strong>{question}</strong>
+                      <strong>{question.query}</strong>
                     </p>
                     <p className="recent-meta">
                       建议补充对应 FAQ、制度说明或业务切片

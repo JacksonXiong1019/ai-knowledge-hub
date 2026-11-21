@@ -1,20 +1,22 @@
 // @ts-nocheck
 "use client";
 
+import { SECTION_IDS } from "../shared/routes";
 import {
   IconArrowUp,
+  IconCopyStroked,
+  IconDislikeThumb,
   IconFilterStroked,
+  IconLikeThumb,
+  IconLink,
   IconMicrophoneStroked,
   IconPlus
 } from "@douyinfe/semi-icons";
 import { useEffect, useRef, useState } from "react";
 import { VirtualList } from "./virtual-list";
+import styles from "./chat-workbench-section.module.css";
 
 export default function ChatWorkbenchSection({
-  sectionId,
-  isActive,
-  setPanelRef,
-  routeMode = false,
   activeAgent,
   chatLog,
   chatQuestion,
@@ -26,6 +28,7 @@ export default function ChatWorkbenchSection({
   showToast,
   voteMessage
 }) {
+  const panelRef = useRef(null);
   const chatListRef = useRef(null);
   const previousChatLength = useRef(chatLog.length);
   const recognitionRef = useRef(null);
@@ -33,7 +36,7 @@ export default function ChatWorkbenchSection({
   const mediaStreamRef = useRef(null);
   const audioChunksRef = useRef([]);
   const voiceSeedRef = useRef("");
-  const [userScrolledUp, setUserScrolledUp] = useState(false);
+  const userScrolledUp = useRef(false);
   const [voiceMode, setVoiceMode] = useState("idle");
 
   const hasSpeechRecognitionSupport = () => {
@@ -54,18 +57,20 @@ export default function ChatWorkbenchSection({
     previousChatLength.current = chatLog.length;
 
     if (!chatLog.length) return;
-    if (chatLog.length < previousLength) {
-      setUserScrolledUp(false);
+    if (
+      chatLog.length < previousLength ||
+      chatLog.slice(previousLength).some((message) => message.role === "user")
+    ) {
+      userScrolledUp.current = false;
     }
-    if (userScrolledUp && chatLog.length >= previousLength) {
-      return;
-    }
+    if (userScrolledUp.current) return;
 
     const frameId = window.requestAnimationFrame(() => {
-      chatListRef.current?.scrollToIndex(chatLog.length - 1, "end");
+      const scrollElement = chatListRef.current?.getScrollElement();
+      if (scrollElement) scrollElement.scrollTop = scrollElement.scrollHeight;
     });
     return () => window.cancelAnimationFrame(frameId);
-  }, [chatLog.length, userScrolledUp]);
+  }, [chatLog]);
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -86,8 +91,71 @@ export default function ChatWorkbenchSection({
     return message.role === "assistant" && index > 0;
   });
 
+  useEffect(() => {
+    if (!hasConversation) return undefined;
+    const scrollElement = chatListRef.current?.getScrollElement();
+    const content = scrollElement?.firstElementChild;
+    if (!content) return undefined;
+    const observer = new ResizeObserver(() => {
+      if (!userScrolledUp.current) {
+        scrollElement.scrollTop = scrollElement.scrollHeight;
+      }
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [hasConversation]);
+
+  useEffect(() => {
+    if (!hasConversation) return undefined;
+    const panel = panelRef.current;
+    if (!panel) return undefined;
+
+    const updateHeight = () => {
+      const viewportHeight =
+        window.visualViewport?.height || window.innerHeight;
+      const main = panel.closest("main");
+      const mainTop = Math.max(0, main?.getBoundingClientRect().top || 0);
+      const top = Math.max(0, panel.getBoundingClientRect().top - mainTop);
+      const bottomPadding = main
+        ? parseFloat(window.getComputedStyle(main).paddingBottom) || 0
+        : 24;
+      panel.style.setProperty(
+        "--conversation-height",
+        `${Math.max(320, viewportHeight - top - bottomPadding)}px`
+      );
+    };
+
+    updateHeight();
+    const frameId = window.requestAnimationFrame(() => {
+      (panel.closest("main") || panel).scrollIntoView({ block: "end" });
+    });
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(panel.parentElement);
+    const header = panel.closest("main")?.querySelector(".product-rail");
+    if (header) observer.observe(header);
+    window.addEventListener("resize", updateHeight);
+    window.visualViewport?.addEventListener("resize", updateHeight);
+
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      observer.disconnect();
+      window.removeEventListener("resize", updateHeight);
+      window.visualViewport?.removeEventListener("resize", updateHeight);
+      panel.style.removeProperty("--conversation-height");
+    };
+  }, [hasConversation]);
+
   const handleSend = () =>
     sendQuestion().catch((error) => showToast(error.message));
+
+  const copyMessage = async (content) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      showToast("回复已复制");
+    } catch {
+      showToast("复制失败，请选中文字手动复制");
+    }
+  };
 
   const handleComposerKeyDown = (event) => {
     if (
@@ -417,23 +485,21 @@ export default function ChatWorkbenchSection({
 
   return (
     <section
-      id={sectionId}
-      ref={setPanelRef}
-      className={`panel chat-route-panel ${routeMode ? "route-mode" : ""} ${
-        isActive ? "active" : ""
-      }`}
+      id={SECTION_IDS.chat}
+      ref={panelRef}
+      className={`panel chat-route-panel route-mode active ${hasConversation ? styles.conversation : ""}`}
     >
       <div
-        className={`chat-workbench chat-workbench-shell ${
+        className={`chat-workbench chat-workbench-shell ${styles.workbench} ${
           hasConversation ? "has-conversation" : "is-welcome"
-        } ${routeMode ? "route-mode" : ""}`}
+        } route-mode`}
       >
         <div
-          className={`chat-stage ${hasConversation ? "has-conversation" : "is-welcome"}`}
+          className={`chat-stage ${styles.stage} ${hasConversation ? "has-conversation" : "is-welcome"}`}
         >
-          <div className="chat-stage-inner">
+          <div className={`chat-stage-inner ${styles.stageInner}`}>
             {hasConversation ? (
-              <article className="surface-card chat-thread-panel">
+              <article className={styles.thread} aria-label="对话内容">
                 <VirtualList
                   ref={chatListRef}
                   items={chatLog}
@@ -453,63 +519,95 @@ export default function ChatWorkbenchSection({
                     );
                   }}
                   overscan={4}
-                  viewportClassName="chat-log chat-log-modern"
+                  viewportClassName={styles.log}
                   getItemKey={(message, index) =>
-                    `${message.role}-${message.content.slice(0, 24)}-${index}`
+                    message.id || `${message.role}-${index}`
                   }
                   onScrollStateChange={({ distanceFromBottom }) => {
-                    setUserScrolledUp(distanceFromBottom > 96);
+                    userScrolledUp.current = distanceFromBottom > 96;
                   }}
                   renderItem={(message, index) => (
-                    <div className="virtual-item-slot compact">
-                      <div className={`chat-message ${message.role}`}>
-                        <strong>
-                          {message.role === "user" ? "User" : "Expert Agent"}
-                        </strong>
-                        <p className="chat-content">{message.content}</p>
-                        {message.role === "assistant" ? (
-                          <div className="chat-message-foot">
-                            {message.streaming ? (
-                              <span className="meta-pill">正在生成</span>
-                            ) : null}
-                            <div className="chat-feedback-row">
-                              <button
-                                type="button"
-                                className={`mini-btn ${
-                                  message.feedback === "up"
-                                    ? "active-feedback"
-                                    : ""
-                                }`}
-                                onClick={() => voteMessage(index, "up")}
-                              >
-                                点赞
-                              </button>
-                              <button
-                                type="button"
-                                className={`mini-btn ${
-                                  message.feedback === "down"
-                                    ? "active-feedback"
-                                    : ""
-                                }`}
-                                onClick={() => voteMessage(index, "down")}
-                              >
-                                点踩
-                              </button>
-                            </div>
-                          </div>
+                    <div className={styles.messageSlot}>
+                      <div
+                        className={`${styles.message} ${
+                          message.role === "user"
+                            ? styles.user
+                            : styles.assistant
+                        }`}
+                        aria-label={message.role === "user" ? "你" : "助手"}
+                        aria-busy={Boolean(message.streaming)}
+                      >
+                        <p className={styles.content}>{message.content}</p>
+                        {message.error ? (
+                          <p className={styles.error} role="alert">
+                            回答未完成：{message.error}
+                          </p>
                         ) : null}
                         {message.sources?.length ? (
-                          <div className="chat-sources">
+                          <div className={styles.sources}>
+                            <span className={styles.sourcesLabel}>
+                              参考来源
+                            </span>
                             {message.sources.map((source) => (
                               <button
                                 type="button"
-                                className="chip interactive-chip"
+                                className={styles.source}
                                 key={`${index}-${source.id}`}
                                 onClick={() => populateEditor(source)}
                               >
-                                {source.title}
+                                <IconLink aria-hidden="true" />
+                                <span>{source.title}</span>
                               </button>
                             ))}
+                          </div>
+                        ) : null}
+                        {message.role === "assistant" ? (
+                          <div className={styles.messageFoot}>
+                            {message.streaming ? (
+                              <span className={styles.streaming} role="status">
+                                正在生成
+                              </span>
+                            ) : (
+                              <div className={styles.actions}>
+                                <button
+                                  type="button"
+                                  className={styles.action}
+                                  aria-label="复制回复"
+                                  title="复制回复"
+                                  onClick={() => copyMessage(message.content)}
+                                >
+                                  <IconCopyStroked aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`${styles.action} ${
+                                    message.feedback === "up"
+                                      ? styles.active
+                                      : ""
+                                  }`}
+                                  aria-label="点赞"
+                                  aria-pressed={message.feedback === "up"}
+                                  title="点赞"
+                                  onClick={() => voteMessage(index, "up")}
+                                >
+                                  <IconLikeThumb aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`${styles.action} ${
+                                    message.feedback === "down"
+                                      ? styles.active
+                                      : ""
+                                  }`}
+                                  aria-label="点踩"
+                                  aria-pressed={message.feedback === "down"}
+                                  title="点踩"
+                                  onClick={() => voteMessage(index, "down")}
+                                >
+                                  <IconDislikeThumb aria-hidden="true" />
+                                </button>
+                              </div>
+                            )}
                           </div>
                         ) : null}
                       </div>

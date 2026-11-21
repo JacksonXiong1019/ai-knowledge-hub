@@ -1010,45 +1010,6 @@ p {
   margin-bottom: 14px;
 }
 
-.dashboard-summary-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.dashboard-kpi-card {
-  display: grid;
-  gap: 8px;
-}
-
-.dashboard-kpi-card strong {
-  font-size: 2rem;
-  line-height: 1;
-  letter-spacing: -0.04em;
-}
-
-.dashboard-question-list {
-  display: grid;
-  gap: 12px;
-}
-
-.dashboard-question-item {
-  padding: 14px 16px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 14px;
-  background: rgba(247, 249, 252, 0.96);
-  color: var(--ink);
-  text-align: left;
-  transition:
-    border-color 160ms ease,
-    background 160ms ease;
-}
-
-.dashboard-question-item:hover {
-  border-color: rgba(22, 100, 255, 0.22);
-  background: rgba(255, 255, 255, 1);
-}
-
 .stat-card {
   padding: 14px;
   border: 1px solid var(--border-subtle);
@@ -3435,10 +3396,6 @@ textarea {
     justify-content: flex-start;
   }
 
-  .dashboard-summary-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .workflow-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -3468,7 +3425,6 @@ textarea {
   .module-grid,
   .two-column,
   .docs-filter-row,
-  .dashboard-summary-grid,
   .editor-workbench,
   .chat-workbench,
   .knowledge-launcher-row,
@@ -3676,10 +3632,6 @@ textarea {
   }
 
   .hero-metrics {
-    grid-template-columns: 1fr;
-  }
-
-  .dashboard-summary-grid {
     grid-template-columns: 1fr;
   }
 

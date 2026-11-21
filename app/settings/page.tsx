@@ -1,12 +1,14 @@
-import { Suspense } from "react";
-import KnowledgeHub from "../../components/knowledge-hub";
-import { getKnowledgeHubBootstrapData } from "../../lib/knowledge-hub-bootstrap";
+import { connection } from "next/server";
+import KnowledgeHub from "../../components/knowledge-hub/shell/knowledge-hub";
+import SettingsSection from "../../components/knowledge-hub/platform/settings-section";
+import { buildDashboardData, getAiConfig } from "../../lib/knowledge-service";
 
 export default async function SettingsPage() {
-  const props = await getKnowledgeHubBootstrapData("settings");
+  await connection();
+  const dashboard = await buildDashboardData();
   return (
-    <Suspense fallback={null}>
-      <KnowledgeHub {...props} initialView="settings" routeMode />
-    </Suspense>
+    <KnowledgeHub view="settings">
+      <SettingsSection config={getAiConfig()} stats={dashboard.stats} />
+    </KnowledgeHub>
   );
 }

@@ -1,12 +1,13 @@
+import KnowledgeHub from "../../components/knowledge-hub/shell/knowledge-hub";
+import ImportWorkspace from "../../components/knowledge-hub/knowledge/import/import-workspace";
 import { Suspense } from "react";
-import KnowledgeHub from "../../components/knowledge-hub";
-import { getKnowledgeHubBootstrapData } from "../../lib/knowledge-hub-bootstrap";
 
-export default async function ImportPage() {
-  const props = await getKnowledgeHubBootstrapData("import");
+export default function ImportPage() {
   return (
     <Suspense fallback={null}>
-      <KnowledgeHub {...props} initialView="import" routeMode />
+      <KnowledgeHub view="import">
+        <ImportWorkspace />
+      </KnowledgeHub>
     </Suspense>
   );
 }

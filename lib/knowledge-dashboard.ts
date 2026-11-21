@@ -4,7 +4,8 @@ import {
   presentKnowledgeItem,
   serializeKnowledgeRow
 } from "./knowledge-service-serializers";
-import { listExpertAgentIdRows } from "./server/expert-agents-repository";
+import { listExpertAgentActivityRows } from "./server/expert-agents-repository";
+import type { DashboardData, KnowledgeItem } from "./knowledge-types";
 import {
   listKnowledgeRows,
   listUsageEventRows
@@ -33,16 +34,16 @@ function buildUsageTrend(eventRows: Record<string, unknown>[]) {
   };
 }
 
-export async function buildKnowledgeDashboardData() {
+export async function buildKnowledgeDashboardData(): Promise<DashboardData> {
   const [knowledgeRows, agentRows, eventRows] = await Promise.all([
     listKnowledgeRows(),
-    listExpertAgentIdRows(),
+    listExpertAgentActivityRows(),
     listUsageEventRows()
   ]);
 
   const rows = knowledgeRows
     .map(serializeKnowledgeRow)
-    .filter(Boolean) as Record<string, unknown>[];
+    .filter((item) => item !== null);
   const totalUsage = rows.reduce(
     (sum, item) => sum + Number(item.usage_count || 0),
     0
@@ -68,7 +69,7 @@ export async function buildKnowledgeDashboardData() {
 
   const { today_label: todayLabel, usage_trend: usageTrend } =
     buildUsageTrend(eventRows);
-  const isPendingReviewItem = (item: Record<string, unknown>) =>
+  const isPendingReviewItem = (item: KnowledgeItem) =>
     item.review_status === "pending" && item.status !== "available";
   const hotItems = rows
     .slice()
@@ -102,7 +103,7 @@ export async function buildKnowledgeDashboardData() {
     seenMissQueries.add(query);
     missQuestions.push({
       query,
-      created_at: event.created_at
+      created_at: String(event.created_at || "")
     });
     if (missQuestions.length >= 5) break;
   }
@@ -110,6 +111,31 @@ export async function buildKnowledgeDashboardData() {
   const insightDraftCount = rows.filter(
     (item) => item.source_type === "insight" && item.status === "draft"
   ).length;
+  const staleCutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const staleKnowledgeCount = rows.filter(
+    (item) => Date.parse(String(item.updated_at)) < staleCutoff
+  ).length;
+  const recentActivity = [
+    ...rows
+      .filter((item) => item.source_type === "document")
+      .map((item) => ({
+        id: Number(item.id),
+        kind: "import" as const,
+        title: String(item.title),
+        created_at: String(item.created_at)
+      })),
+    ...agentRows.map((agent) => ({
+      id: Number(agent.id),
+      kind: "agent" as const,
+      title: String(agent.name),
+      created_at: String(agent.created_at)
+    }))
+  ]
+    .sort(
+      (left, right) =>
+        right.created_at.localeCompare(left.created_at) || right.id - left.id
+    )
+    .slice(0, 5);
   const todayChatCount = eventRows.filter(
     (event) =>
       event.event_type === "chat" &&
@@ -128,6 +154,7 @@ export async function buildKnowledgeDashboardData() {
       today_chat: todayChatCount,
       agent_count: agentRows.length,
       insight_drafts: insightDraftCount,
+      stale_knowledge: staleKnowledgeCount,
       ai_mode: getAiConfig().mode,
       retrieval_mode: "hybrid-lexical-vector"
     },
@@ -135,6 +162,7 @@ export async function buildKnowledgeDashboardData() {
     recent_items: recentItems,
     review_queue: reviewQueue,
     miss_questions: missQuestions,
+    recent_activity: recentActivity,
     category_distribution: [...categoryCounts.entries()]
       .sort(
         (left, right) =>

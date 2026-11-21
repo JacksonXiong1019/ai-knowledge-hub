@@ -1,12 +1,10 @@
 "use client";
 
-import type { AiConfig, ExpertAgent } from "../../lib/knowledge-types";
-import EmptyState from "./empty-state";
+import { SECTION_IDS } from "../../shared/routes";
+import type { AiConfig, ExpertAgent } from "../../../../lib/knowledge-types";
+import EmptyState from "../../shared/empty-state";
 
 export default function SkillManagementSection({
-  sectionId,
-  isActive,
-  setPanelRef,
   expertAgents,
   activeAgentId,
   agentSummaryById,
@@ -16,9 +14,6 @@ export default function SkillManagementSection({
   showToast,
   formatDate
 }: {
-  sectionId: string;
-  isActive: boolean;
-  setPanelRef: (node: HTMLElement | null) => void;
   expertAgents: ExpertAgent[];
   activeAgentId: string;
   agentSummaryById: Record<
@@ -32,11 +27,7 @@ export default function SkillManagementSection({
   formatDate: (value: string) => string;
 }) {
   return (
-    <section
-      id={sectionId}
-      ref={setPanelRef}
-      className={`panel ${isActive ? "active" : ""}`}
-    >
+    <section id={SECTION_IDS.skills} className="panel active">
       <div className="section-heading">
         <div>
           <p className="eyebrow">Skill Center</p>

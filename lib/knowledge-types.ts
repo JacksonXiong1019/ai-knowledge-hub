@@ -95,6 +95,13 @@ export type DashboardTrendItem = {
   count: number;
 };
 
+export type DashboardActivity = {
+  id: number;
+  kind: "import" | "agent";
+  title: string;
+  created_at: string;
+};
+
 export type DashboardData = {
   stats: {
     total: number;
@@ -108,6 +115,7 @@ export type DashboardData = {
     today_chat: number;
     agent_count: number;
     insight_drafts: number;
+    stale_knowledge: number;
     ai_mode: string;
     retrieval_mode: string;
   };
@@ -115,6 +123,7 @@ export type DashboardData = {
   recent_items: KnowledgeItem[];
   review_queue: KnowledgeItem[];
   miss_questions: DashboardMissQuestion[];
+  recent_activity: DashboardActivity[];
   category_distribution: DashboardDistributionItem[];
   source_distribution: DashboardDistributionItem[];
   top_tags: DashboardDistributionItem[];
@@ -159,6 +168,17 @@ export type ChatAnswerResult = {
   insight_saved?: boolean;
   insight_item?: KnowledgeItem | null;
 };
+
+export type ChatStreamResult = Pick<
+  ChatAnswerResult,
+  "question" | "answer" | "sources" | "session_id" | "agent"
+>;
+
+export type ChatStreamEvent =
+  | { event: "status"; data: { phase: "answering" } }
+  | { event: "delta"; data: { text: string } }
+  | { event: "done"; data: { data: ChatStreamResult } }
+  | { event: "error"; data: { error: string } };
 
 export type KnowledgeFilters = {
   query?: string;

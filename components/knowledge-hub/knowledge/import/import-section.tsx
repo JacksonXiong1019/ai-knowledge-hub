@@ -1,39 +1,45 @@
+import { SECTION_IDS } from "../../shared/routes";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 
 type ImportJobState = {
   status: string;
 } | null;
 
+function formatFileSize(bytes?: number) {
+  const value = bytes || 0;
+  if (!value) return "暂无";
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 type ImportFormContentProps = {
   fileInputRef: RefObject<HTMLInputElement | null>;
   selectedFile: File | null;
   setSelectedFile: Dispatch<SetStateAction<File | null>>;
-  formatFileSize: (bytes?: number | null) => string;
   parseSelectedFile: () => Promise<unknown>;
   showToast: (message: string) => void;
   importText: string;
   setImportText: Dispatch<SetStateAction<string>>;
   extractFromPastedText: () => Promise<unknown>;
   importJob: ImportJobState;
+  importBusy: boolean;
 };
 
 export function ImportFormContent({
   fileInputRef,
   selectedFile,
   setSelectedFile,
-  formatFileSize,
   parseSelectedFile,
   showToast,
   importText,
   setImportText,
   extractFromPastedText,
-  importJob
+  importJob,
+  importBusy
 }: ImportFormContentProps) {
   const hasSelectedFile = Boolean(selectedFile);
   const hasImportText = importText.trim().length > 0;
-  const importBusy =
-    importJob &&
-    (importJob.status === "queued" || importJob.status === "running");
 
   return (
     <div className="import-source-stack">
@@ -122,7 +128,7 @@ export function ImportFormContent({
           <button
             type="button"
             className="ghost-btn"
-            disabled={!hasImportText}
+            disabled={!hasImportText || importBusy}
             onClick={() =>
               extractFromPastedText().catch((error) => showToast(error.message))
             }
@@ -136,21 +142,10 @@ export function ImportFormContent({
 }
 
 export default function ImportSection({
-  sectionId,
-  isActive,
-  setPanelRef,
   ...importFormProps
-}: {
-  sectionId: string;
-  isActive: boolean;
-  setPanelRef: (node: HTMLElement | null) => void;
-} & ImportFormContentProps) {
+}: ImportFormContentProps) {
   return (
-    <section
-      id={sectionId}
-      ref={setPanelRef}
-      className={`panel ${isActive ? "active" : ""}`}
-    >
+    <section id={SECTION_IDS.import} className="panel active">
       <article className="surface-card">
         <div className="card-head">
           <div>

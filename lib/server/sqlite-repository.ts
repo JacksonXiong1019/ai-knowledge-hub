@@ -2,14 +2,11 @@ import { Buffer } from "node:buffer";
 import path from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import type { Database, QueryExecResult, SqlJsStatic } from "sql.js";
+import { knowledgeRuntime } from "./knowledge-runtime";
 
 type SqlExecutionOptions = {
   json?: boolean;
 };
-
-let sqlJsPromise: Promise<SqlJsStatic> | null = null;
-const databasePromises = new Map<string, Promise<Database>>();
-const persistenceLocks = new Map<string, Promise<void>>();
 
 function toRowObject(result: QueryExecResult): Record<string, unknown>[] {
   return result.values.map((valueRow) =>
@@ -21,12 +18,12 @@ function toRowObject(result: QueryExecResult): Record<string, unknown>[] {
 }
 
 async function getSqlJs(): Promise<SqlJsStatic> {
-  if (!sqlJsPromise) {
-    sqlJsPromise = import("sql.js/dist/sql-asm.js").then((module) =>
+  if (!knowledgeRuntime.sqlite) {
+    knowledgeRuntime.sqlite = import("sql.js/dist/sql-asm.js").then((module) =>
       module.default()
     );
   }
-  return sqlJsPromise;
+  return knowledgeRuntime.sqlite;
 }
 
 async function openDatabase(dbPath: string): Promise<Database> {
@@ -42,19 +39,20 @@ async function openDatabase(dbPath: string): Promise<Database> {
 }
 
 async function getDatabase(dbPath: string): Promise<Database> {
-  if (!databasePromises.has(dbPath)) {
-    databasePromises.set(dbPath, openDatabase(dbPath));
+  if (!knowledgeRuntime.databases.has(dbPath)) {
+    knowledgeRuntime.databases.set(dbPath, openDatabase(dbPath));
   }
-  return databasePromises.get(dbPath)!;
+  return knowledgeRuntime.databases.get(dbPath)!;
 }
 
 async function persistDatabase(dbPath: string, db: Database): Promise<void> {
-  const previous = persistenceLocks.get(dbPath) || Promise.resolve();
+  const previous =
+    knowledgeRuntime.persistence.get(dbPath) || Promise.resolve();
   const next = previous.then(async () => {
     const bytes = db.export();
     await writeFile(dbPath, Buffer.from(bytes));
   });
-  persistenceLocks.set(
+  knowledgeRuntime.persistence.set(
     dbPath,
     next.catch(() => {})
   );
@@ -80,9 +78,9 @@ export async function executeSql<T = Record<string, unknown>>(
 }
 
 export async function closeSqlDatabase(dbPath: string): Promise<void> {
-  const opened = databasePromises.get(dbPath);
+  const opened = knowledgeRuntime.databases.get(dbPath);
   if (!opened) return;
   const db = await opened;
   db.close();
-  databasePromises.delete(dbPath);
+  knowledgeRuntime.databases.delete(dbPath);
 }

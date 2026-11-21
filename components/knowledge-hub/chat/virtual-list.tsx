@@ -201,7 +201,7 @@ export const VirtualList = forwardRef(function VirtualList(
       typeof ResizeObserver === "undefined"
         ? null
         : new ResizeObserver(() => {
-            handleScroll();
+            syncScrollState();
           });
     observer?.observe(node);
 

@@ -76,10 +76,11 @@ import {
   updateKnowledgeRow
 } from "./server/knowledge-items-repository";
 import { ensureKnowledgeStoreInitialized } from "./server/knowledge-bootstrap";
+import { knowledgeRuntime } from "./server/knowledge-runtime";
+import { getKnowledgeDbPath } from "./server/knowledge-repository";
 
 export { buildInsightCandidate, getAiConfig } from "./knowledge-service-agent";
 
-let writeQueue = Promise.resolve();
 let knowledgeExtractionStrategy;
 
 function nowIso() {
@@ -111,8 +112,13 @@ async function ensureInitialized() {
 
 async function withWriteLock(action) {
   await ensureInitialized();
-  const nextRun = writeQueue.then(() => action());
-  writeQueue = nextRun.catch(() => {});
+  const path = getKnowledgeDbPath();
+  const queue = knowledgeRuntime.writes.get(path) ?? Promise.resolve();
+  const nextRun = queue.then(() => action());
+  knowledgeRuntime.writes.set(
+    path,
+    nextRun.catch(() => {})
+  );
   return nextRun;
 }
 
@@ -644,7 +650,9 @@ async function answerWithExpertAgent(question, options = {}) {
     history,
     contextPrefix: `当前专家 Agent：${agent.name}\n覆盖摘要：${agent.coverage_summary}`,
     model: agent.model_name,
-    temperature: agent.temperature
+    temperature: agent.temperature,
+    onDelta: options.onDelta,
+    signal: options.signal
   });
   const answer =
     llmAnswer ||
@@ -654,6 +662,8 @@ async function answerWithExpertAgent(question, options = {}) {
       topics: agent.key_topics
     });
   const exposedSources = agent.citations_enabled ? sources : [];
+  options.signal?.throwIfAborted();
+  if (!llmAnswer) options.onDelta?.(answer);
 
   if (!sources.length) {
     await recordMissQuestion(question);
@@ -705,6 +715,7 @@ async function answerWithExpertAgent(question, options = {}) {
 
 export async function answerQuestion(question, options = {}) {
   await ensureInitialized();
+  options.signal?.throwIfAborted();
   const query = String(question || "").trim();
   if (!query) throw new Error("问题不能为空");
 
@@ -714,8 +725,13 @@ export async function answerQuestion(question, options = {}) {
 
   const ranked = await listKnowledge({ query, onlyAvailable: true });
   const sources = ranked.slice(0, 4);
-  const llmAnswer = await callOpenAiCompatible(query, sources);
+  const llmAnswer = await callOpenAiCompatible(query, sources, {
+    onDelta: options.onDelta,
+    signal: options.signal
+  });
   const answer = llmAnswer || buildGroundedAnswer(query, sources);
+  options.signal?.throwIfAborted();
+  if (!llmAnswer) options.onDelta?.(answer);
 
   if (!sources.length) {
     await recordMissQuestion(query);

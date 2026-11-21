@@ -22,6 +22,15 @@ export const VIEW_PATHS = {
   settings: "/settings"
 } as const;
 
+export type KnowledgeHubView = keyof typeof VIEW_PATHS;
+
+export type HubSearchParams = Record<string, string | string[] | undefined>;
+
+export function readQueryParam(params: HubSearchParams, key: string) {
+  const value = params[key];
+  return (Array.isArray(value) ? value[0] : value) ?? "";
+}
+
 export const SIDEBAR_STORAGE_KEY = "ai-knowledge-hub:sidebar-collapsed";
 export const SIDEBAR_WIDTH_STORAGE_KEY = "ai-knowledge-hub:sidebar-width";
 export const DEFAULT_SIDEBAR_WIDTH = 244;

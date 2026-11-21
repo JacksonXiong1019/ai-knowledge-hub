@@ -225,6 +225,8 @@ npm run dev
 - 可通过 `citations_enabled` 控制是否暴露引用
 - 可通过 `auto_extract_enabled` 控制是否自动落草稿
 
+对话页通过 `POST /api/chat` 和 `Accept: text/event-stream` 接收 SSE，依次处理 `status`、`delta`、`done` 或 `error` 事件。配置支持流式输出的 OpenAI 兼容模型后，模型增量会直接显示；未配置模型或模型在首段输出前不可用时，继续使用本地检索答案，不添加模拟打字延迟。引用来源和会话信息随 `done` 返回，回答完整生成后才保存会话与沉淀知识。未声明 SSE 的调用仍返回原有 JSON 格式。
+
 如果你在做课程答辩，这一块通常是最容易拉开“工程完整度”差距的部分。
 
 ## 数据分析能力
@@ -359,11 +361,15 @@ ai-knowledge-hub/
 │   ├── icon.svg                   # 应用图标
 │   └── page.tsx                   # 首页，重定向到 /dashboard
 ├── components/
-│   ├── knowledge-hub.tsx          # 顶层工作台容器
-│   └── knowledge-hub-sections/    # 各工作区拆分组件
+│   └── knowledge-hub/
+│       ├── shell/                 # 导航、搜索、侧栏与提示
+│       ├── knowledge/             # 知识列表、编辑审核、文档导入
+│       ├── agents/                # Agent 与 Skill 管理
+│       ├── chat/                  # 对话与会话状态
+│       ├── platform/              # 工作台、数据分析、系统设置
+│       └── shared/                # 公共路由、界面工具与组件
 ├── lib/
 │   ├── knowledge-service.ts       # 知识、导入、检索、问答、Agent 核心逻辑
-│   ├── knowledge-hub-bootstrap.ts # 按视图预取页面数据
 │   └── knowledge-service.test.mjs # 核心测试
 ├── data/
 │   ├── knowledge.db               # SQLite 数据库

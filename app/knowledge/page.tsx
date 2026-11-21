@@ -1,12 +1,31 @@
-import { Suspense } from "react";
-import KnowledgeHub from "../../components/knowledge-hub";
-import { getKnowledgeHubBootstrapData } from "../../lib/knowledge-hub-bootstrap";
+import KnowledgeHub from "../../components/knowledge-hub/shell/knowledge-hub";
+import KnowledgeCatalog from "../../components/knowledge-hub/knowledge/catalog/knowledge-catalog";
+import {
+  readQueryParam,
+  type HubSearchParams
+} from "../../components/knowledge-hub/shared/routes";
+import { listKnowledge } from "../../lib/knowledge-service";
 
-export default async function KnowledgePage() {
-  const props = await getKnowledgeHubBootstrapData("knowledge");
+export default async function KnowledgePage({
+  searchParams
+}: {
+  searchParams: Promise<HubSearchParams>;
+}) {
+  const params = await searchParams;
+  const filters = {
+    query: readQueryParam(params, "query"),
+    status: readQueryParam(params, "status"),
+    category: readQueryParam(params, "category"),
+    tag: readQueryParam(params, "tag")
+  };
+  const items = await listKnowledge(filters);
   return (
-    <Suspense fallback={null}>
-      <KnowledgeHub {...props} initialView="knowledge" routeMode />
-    </Suspense>
+    <KnowledgeHub view="knowledge">
+      <KnowledgeCatalog
+        key={JSON.stringify(filters)}
+        initialItems={items}
+        initialFilters={filters}
+      />
+    </KnowledgeHub>
   );
 }

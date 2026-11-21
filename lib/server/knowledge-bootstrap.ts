@@ -21,11 +21,10 @@ import {
   repositoryQueryRows,
   sqlLiteral
 } from "./knowledge-repository";
+import { knowledgeRuntime } from "./knowledge-runtime";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const LEGACY_JSON_PATH = path.join(DATA_DIR, "knowledge-store.json");
-
-let initPromise: Promise<void> | null = null;
 
 function nowIso() {
   return new Date().toISOString();
@@ -570,11 +569,14 @@ async function initializeKnowledgeStore() {
 }
 
 export async function ensureKnowledgeStoreInitialized() {
-  if (!initPromise) {
-    initPromise = initializeKnowledgeStore().catch((error) => {
-      initPromise = null;
-      throw error;
-    });
-  }
-  return initPromise;
+  const path = getKnowledgeDbPath();
+  const existing = knowledgeRuntime.initializations.get(path);
+  if (existing) return existing;
+
+  const initialization = initializeKnowledgeStore().catch((error) => {
+    knowledgeRuntime.initializations.delete(path);
+    throw error;
+  });
+  knowledgeRuntime.initializations.set(path, initialization);
+  return initialization;
 }

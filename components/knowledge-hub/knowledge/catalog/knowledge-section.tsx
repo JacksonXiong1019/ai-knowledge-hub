@@ -1,5 +1,6 @@
 "use client";
 
+import { SECTION_IDS } from "../../shared/routes";
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Empty, Input, Tabs } from "@douyinfe/semi-ui";
@@ -13,8 +14,9 @@ import type {
   KnowledgeItem,
   KnowledgeStatus,
   ReviewStatus
-} from "../../lib/knowledge-types";
-import { ImportFormContent } from "./import-section";
+} from "../../../../lib/knowledge-types";
+import { ImportFormContent } from "../import/import-section";
+import type { ReviewDecision } from "../knowledge-review";
 
 const TAB_KEYS = {
   all: "all",
@@ -34,7 +36,7 @@ function sourceLabel(sourceType) {
   return sourceType || "未设置";
 }
 
-type KnowledgeSectionFilters = {
+export type KnowledgeSectionFilters = {
   query: string;
   status: string;
   category: string;
@@ -42,9 +44,6 @@ type KnowledgeSectionFilters = {
 };
 
 type KnowledgeSectionProps = {
-  sectionId: string;
-  isActive: boolean;
-  setPanelRef: (node: HTMLElement | null) => void;
   filteredPendingCount: number;
   filters: KnowledgeSectionFilters;
   setFilters: Dispatch<SetStateAction<KnowledgeSectionFilters>>;
@@ -61,19 +60,14 @@ type KnowledgeSectionProps = {
   ) => Promise<unknown>;
   handleReviewAction: (
     item: KnowledgeItem,
-    decision: string
+    decision: ReviewDecision
   ) => Promise<unknown>;
   showToast: (message: string) => void;
   startNewKnowledge: () => void;
-  openImportCenter: () => void;
-  useImportModal?: boolean;
-  importFormProps?: ComponentProps<typeof ImportFormContent>;
+  importFormProps: ComponentProps<typeof ImportFormContent>;
 };
 
 export default function KnowledgeSection({
-  sectionId,
-  isActive,
-  setPanelRef,
   filteredPendingCount,
   filters,
   setFilters,
@@ -88,8 +82,6 @@ export default function KnowledgeSection({
   handleReviewAction,
   showToast,
   startNewKnowledge,
-  openImportCenter,
-  useImportModal,
   importFormProps
 }: KnowledgeSectionProps) {
   const [activeTab, setActiveTab] = useState(TAB_KEYS.all);
@@ -166,14 +158,6 @@ export default function KnowledgeSection({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [importModalOpen]);
 
-  function handleOpenImport() {
-    if (useImportModal) {
-      setImportModalOpen(true);
-      return;
-    }
-    openImportCenter();
-  }
-
   function closeImportModal() {
     setImportModalOpen(false);
   }
@@ -193,11 +177,7 @@ export default function KnowledgeSection({
   }
 
   return (
-    <section
-      id={sectionId}
-      ref={setPanelRef}
-      className={`panel ${isActive ? "active" : ""}`}
-    >
+    <section id={SECTION_IDS.knowledge} className="panel active">
       <div className="docs-page-shell">
         <aside className="docs-page-sidebar">
           <div className="docs-page-sidebar-head">
@@ -260,7 +240,7 @@ export default function KnowledgeSection({
                     theme="borderless"
                     type="tertiary"
                     icon={<IconCloudUploadStroked />}
-                    onClick={handleOpenImport}
+                    onClick={() => setImportModalOpen(true)}
                   >
                     导入文档
                   </Button>
@@ -533,7 +513,7 @@ export default function KnowledgeSection({
                       size="small"
                       theme="borderless"
                       type="tertiary"
-                      onClick={handleOpenImport}
+                      onClick={() => setImportModalOpen(true)}
                     >
                       导入文档
                     </Button>
@@ -545,7 +525,7 @@ export default function KnowledgeSection({
         </article>
       </div>
 
-      {useImportModal && importModalOpen ? (
+      {importModalOpen ? (
         <div className="agent-builder-overlay" onClick={closeImportModal}>
           <article
             className="surface-card agent-builder-modal import-entry-modal"
