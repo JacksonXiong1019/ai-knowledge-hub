@@ -3,6 +3,10 @@ export type ServerSentEvent = {
   data: string;
 };
 
+/**
+ * 从任意字节分块中解析以空行结尾的 SSE 事件，保留跨块的 UTF-8 字符和事件字段。
+ * 调用方提前结束迭代或中止请求时，取消读取并释放 reader。
+ */
 export async function* readServerSentEvents(
   stream: ReadableStream<Uint8Array>,
   signal?: AbortSignal

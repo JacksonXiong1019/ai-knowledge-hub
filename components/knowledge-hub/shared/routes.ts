@@ -26,6 +26,7 @@ export type KnowledgeHubView = keyof typeof VIEW_PATHS;
 
 export type HubSearchParams = Record<string, string | string[] | undefined>;
 
+/** 重复的查询参数取第一个值，与浏览器的 `URLSearchParams.get()` 一致。 */
 export function readQueryParam(params: HubSearchParams, key: string) {
   const value = params[key];
   return (Array.isArray(value) ? value[0] : value) ?? "";
@@ -51,6 +52,7 @@ export const DEFAULT_KNOWLEDGE_CATEGORIES = [
   "其他部门"
 ] as const;
 
+/** 构造工作台内部链接，省略空参数并对知识 ID、搜索词等参数统一编码。 */
 export function buildViewUrl(
   view: keyof typeof VIEW_PATHS,
   params: Record<string, string | number | null | undefined> = {}

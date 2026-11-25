@@ -59,6 +59,10 @@ async function persistDatabase(dbPath: string, db: Database): Promise<void> {
   await next;
 }
 
+/**
+ * 在进程内共享的 SQL.js 实例上执行 SQL。`json: true` 返回最后一个结果集的行；
+ * 写入模式等待数据库快照落盘后返回空字符串。
+ */
 export async function executeSql<T = Record<string, unknown>>(
   dbPath: string,
   sql: string,

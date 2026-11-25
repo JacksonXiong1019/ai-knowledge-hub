@@ -13,6 +13,11 @@ const reviewMessages = {
   reject: "知识已驳回，已退回草稿"
 };
 
+/**
+ * 提交知识条目的审核操作。列表入口可弹窗补齐人员和说明，编辑器直接使用表单字段。
+ *
+ * @returns 更新后的条目。取消弹窗或缺少必填人员时返回 `undefined`。
+ */
 export async function reviewKnowledge(
   fields: ReviewFields,
   decision: ReviewDecision,

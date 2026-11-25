@@ -55,6 +55,10 @@ export default function ChatWorkspace({
 
   useEffect(() => () => requestRef.current?.abort(), []);
 
+  /**
+   * 一次只发送一轮问答。增量文本写入同一条助手消息，收到完整结果后再更新会话 ID，
+   * 供下一轮问答延续上下文。
+   */
   async function sendQuestion(input = chatQuestion) {
     const question = input.trim();
     if (!question) {

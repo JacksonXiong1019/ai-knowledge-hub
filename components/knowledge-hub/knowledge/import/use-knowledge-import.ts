@@ -19,6 +19,12 @@ function toBase64(file: File) {
   });
 }
 
+/**
+ * 为独立导入页和列表弹窗提供同一套入库流程。一个实例同时处理一项导入。
+ * 组件卸载时中止客户端请求和后续轮询，已提交的后台任务仍可继续执行。
+ *
+ * @param onImported 确认入库后调用，列表用它刷新当前筛选结果。
+ */
 export function useKnowledgeImport(onImported?: () => void | Promise<void>) {
   const showToast = useHubToast();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);

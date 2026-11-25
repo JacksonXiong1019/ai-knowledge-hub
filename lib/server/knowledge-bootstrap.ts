@@ -568,6 +568,7 @@ async function initializeKnowledgeStore() {
   }
 }
 
+/** 同一路径的首次访问共用初始化任务。任务失败后，下一次访问可重试。 */
 export async function ensureKnowledgeStoreInitialized() {
   const path = getKnowledgeDbPath();
   const existing = knowledgeRuntime.initializations.get(path);

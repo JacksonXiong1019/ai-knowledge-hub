@@ -44,6 +44,10 @@ export default function KnowledgeCatalog({
     ])
   ];
 
+  /**
+   * 仅最新一轮查询可以更新结果。导入等操作完成后，按上次成功应用的条件刷新，
+   * 以保留筛选框里尚未提交的输入。
+   */
   async function applyFilters(next = filters) {
     const id = ++requestId.current;
     const url = new URLSearchParams(next);

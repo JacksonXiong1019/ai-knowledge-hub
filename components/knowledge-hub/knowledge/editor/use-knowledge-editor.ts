@@ -76,6 +76,10 @@ function itemToForm(item: KnowledgeItem): EditorForm {
   };
 }
 
+/**
+ * 管理一篇文档的编辑状态。保存或审核成功后，以服务端返回的条目更新表单和保存基线。
+ * 路由切换到另一条知识时，由调用方重新挂载编辑器。
+ */
 export function useKnowledgeEditor(initialItem?: KnowledgeItem) {
   const showToast = useHubToast();
   const [form, setForm] = useState(() =>
@@ -177,6 +181,7 @@ export function useKnowledgeEditor(initialItem?: KnowledgeItem) {
       showToast("已保存");
     });
   }
+  /** 如有未保存的改动，先写入正文和属性，再让审核接口记录该版本。 */
   function review(decision: ReviewDecision) {
     return run("更新审核状态…", async () => {
       if (decision === "submit" ? !form.owner.trim() : !form.reviewer.trim())

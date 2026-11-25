@@ -4,6 +4,11 @@ import type {
 } from "../../../lib/knowledge-types";
 import { readServerSentEvents } from "../../../lib/server-sent-events";
 
+/**
+ * 请求问答 SSE 流。文本增量通过 `onDelta` 交给界面，引用和会话 ID 随 `done` 返回。
+ *
+ * @throws 请求失败、收到错误事件或连接在 `done` 前结束时拒绝。
+ */
 export async function requestChatStream(
   payload: {
     question: string;

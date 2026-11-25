@@ -110,6 +110,9 @@ async function ensureInitialized() {
   return ensureKnowledgeStoreInitialized();
 }
 
+/**
+ * 将同一数据库的多步写操作按顺序执行。失败交给当前调用方处理，后续操作仍可继续。
+ */
 async function withWriteLock(action) {
   await ensureInitialized();
   const path = getKnowledgeDbPath();

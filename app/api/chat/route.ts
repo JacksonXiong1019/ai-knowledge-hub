@@ -6,6 +6,9 @@ import type { ChatStreamEvent } from "../../../lib/knowledge-types";
 
 export const runtime = "nodejs";
 
+/**
+ * 按 `Accept` 返回 JSON 或 SSE。SSE 响应开始后，问答失败通过 `error` 事件通知客户端。
+ */
 export async function POST(request: NextRequest) {
   try {
     const payload = chatPayloadSchema.parse(await request.json());

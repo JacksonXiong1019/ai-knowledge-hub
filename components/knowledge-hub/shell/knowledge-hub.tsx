@@ -15,6 +15,7 @@ export function useHubToast() {
   return use(ToastContext);
 }
 
+/** 提供全局导航、搜索和提示。业务状态由各路由传入的页面组件管理。 */
 export default function KnowledgeHub({
   view,
   children
